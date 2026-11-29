@@ -871,7 +871,7 @@ function go(id){
  if(id==='sTrofeus'){buildTrophies();checkMedals();buildMedals()}
  if(id==='sMini')buildMini();
  if(id==='sOnline')buildOnline();
- if(id==='sSala'&&!MP.room){$('salaHome').style.display='';$('salaLobby').style.display='none'}
+ if(id==='sSala'&&!MP.room){$('salaHome').style.display='flex';$('salaLobby').style.display='none'}
  if(id==='sMenu'){$('menuWallet').innerHTML=walletHTML();$('menuStars').textContent='⭐ '+totalStars()+'/'+(NM*3)+' estrelas';$('btnMute').textContent=save.muted?'🔇':'🔊';paintOpts();paintMusic()}
  if(id==='sFases'){buildFases();buildLevel('lvRowF','lvNameF')}
  if(id==='sEnduro'){buildLevel('lvRowE','lvNameE');$('enduroRec').innerHTML=`🏅 Recorde: <b>${(save.enduroBest||0).toFixed(1)} km</b>`}if(id==='sLivre')buildLivre();if(id==='sGaragem')buildGarage();
@@ -1976,8 +1976,8 @@ function mpOn(ev,d){if(!d||d.id===MP.id&&ev!=='go')return;
 /* ---- tela da sala ---- */
 function mpCreate(){let c='';for(let k=0;k<4;k++)c+=MP_ALPHA[Math.floor(Math.random()*MP_ALPHA.length)];MP.mi=MP.mi||0;mpConnect(c,true);mpLobbyOpen()}
 function mpJoin(code){code=(code||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);if(code.length!==4){toast('O código da sala tem 4 letras');return}mpConnect(code,false);mpLobbyOpen()}
-function mpLobbyOpen(){MP.openT=Date.now();go('sSala');$('salaHome').style.display='none';$('salaLobby').style.display='';clearInterval(MP.hiT);MP.hiT=setInterval(()=>{if(MP.room&&!MP.started){mpHi();mpLobbyDraw()}},1500);mpLobbyDraw()}
-function mpExit(){mpLeave();clearInterval(MP.hiT);$('salaHome').style.display='';$('salaLobby').style.display='none';go('sMenu')}
+function mpLobbyOpen(){MP.openT=Date.now();go('sSala');$('salaHome').style.display='none';$('salaLobby').style.display='flex';clearInterval(MP.hiT);MP.hiT=setInterval(()=>{if(MP.room&&!MP.started){mpHi();mpLobbyDraw()}},1500);mpLobbyDraw()}
+function mpExit(){mpLeave();clearInterval(MP.hiT);$('salaHome').style.display='flex';$('salaLobby').style.display='none';go('sMenu')}
 function mpMaps(){return MAPS.map((m,i)=>[i,m.emoji+' '+m.nome]).concat([['semana','📅 Pista da semana']])}
 function mpLobbyDraw(){if(!$('salaLobby')||$('salaLobby').style.display==='none')return;
  if(!MP.host&&MP.joined&&!MP.started){const L0=mpPlayers();if(!L0.some(p=>p.h)&&L0.length&&L0[0].id===MP.id&&Date.now()-(MP.openT||0)>7000){MP.host=true;toast('👑 Agora você é o dono da sala')}}
