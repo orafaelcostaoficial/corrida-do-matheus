@@ -141,6 +141,8 @@ begin
 end $$;
 
 -- top 50 do placar + a minha posição (se eu estiver fora do top)
+-- v3: no fim, os pilotos que ainda não têm marca nesse placar (pos e valor nulos), para todo mundo aparecer
+drop function if exists public.corrida_ranking(text);
 create or replace function public.corrida_ranking(p_placar text)
 returns table (pos bigint, apelido text, mascote text, cor text, valor numeric, nivel int, eu boolean)
 language sql stable security definer set search_path = public as $$
@@ -148,8 +150,17 @@ language sql stable security definer set search_path = public as $$
     select rank() over (order by case when corrida_menor_melhor(p_placar) then x.valor else -x.valor end, x.atualizado_em) as pos,
            p.apelido, p.mascote, p.cor, x.valor, x.nivel, x.user_id = auth.uid() as eu
     from corrida_recordes x join corrida_pilotos p using (user_id)
-    where x.placar = p_placar)
-  select * from r where pos <= 50 or eu order by pos
+    where x.placar = p_placar),
+  sem as (
+    select null::bigint as pos, p.apelido, p.mascote, p.cor, null::numeric as valor, null::int as nivel, p.user_id = auth.uid() as eu
+    from corrida_pilotos p
+    where not exists (select 1 from corrida_recordes x where x.user_id = p.user_id and x.placar = p_placar)
+    order by p.user_id = auth.uid() desc, p.atualizado_em desc
+    limit 30)
+  select * from (select * from r where pos <= 50 or eu) a
+  union all
+  select * from sem
+  order by pos nulls last, eu desc, apelido
 $$;
 
 -- resumo para a tela inicial do placar: quantos jogadores em cada placar e a minha posição
