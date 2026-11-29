@@ -9,6 +9,7 @@
 --       fase:N      tempo em segundos na fase N da Corrida (menor é melhor)
 --       livre:N     pontos no Estilo Livre, mapa N (maior é melhor)
 --       desafio:XXX tempo em segundos na pista desafio XXX (menor é melhor)
+--       semana:AAAA-SS  tempo na pista do Desafio da Semana (menor é melhor; muda toda segunda)
 --       park        estrelas no Estacionamento (maior é melhor)
 --       cross       estrelas no Cruzamento (maior é melhor)
 --   corrida_desafios = pistas criadas no editor e compartilhadas para todo mundo correr.
@@ -35,6 +36,8 @@ create table if not exists public.corrida_recordes (
   atualizado_em timestamptz not null default now(),
   primary key (user_id, placar)
 );
+-- v2: trajeto do recorde (fantasma) nas corridas: fase, desafio e semana
+alter table public.corrida_recordes add column if not exists fantasma jsonb;
 create index if not exists corrida_recordes_placar on public.corrida_recordes (placar, valor);
 
 create table if not exists public.corrida_desafios (
@@ -55,7 +58,7 @@ alter table public.corrida_desafios enable row level security;
 
 -- ---------- regras ----------
 create or replace function public.corrida_menor_melhor(p text) returns boolean
-language sql immutable as $$ select p like 'fase:%' or p like 'desafio:%' $$;
+language sql immutable as $$ select p like 'fase:%' or p like 'desafio:%' or p like 'semana:%' $$;
 
 create or replace function public.corrida_placar_ok(p text, v numeric) returns boolean
 language sql immutable as $$
@@ -64,6 +67,7 @@ language sql immutable as $$
     when p ~ '^fase:[0-9]{1,2}$' then v >= 15 and v <= 1200
     when p ~ '^livre:[0-9]{1,2}$' then v > 0 and v <= 200000
     when p ~ '^desafio:[A-Z0-9]{6}$' then v >= 10 and v <= 1200
+    when p ~ '^semana:[0-9]{4}-[0-9]{2}$' then v >= 10 and v <= 1200
     when p = 'park' then v > 0 and v <= 200
     when p = 'cross' then v > 0 and v <= 60
     else false end
@@ -96,10 +100,14 @@ end $$;
 
 -- ---------- recordes ----------
 -- envia uma marca; o banco só troca se for melhor que a guardada
-create or replace function public.corrida_enviar(p_placar text, p_valor numeric, p_nivel int default null)
+drop function if exists public.corrida_enviar(text, numeric, int);
+create or replace function public.corrida_enviar(p_placar text, p_valor numeric, p_nivel int default null, p_fantasma jsonb default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare menor boolean := corrida_menor_melhor(p_placar); atual numeric; melhorou boolean := false;
 begin
+  -- fantasma só nas corridas e com tamanho limitado
+  if p_fantasma is not null and (p_placar !~ '^(fase|desafio|semana):' or jsonb_typeof(p_fantasma) <> 'object' or length(p_fantasma::text) > 60000) then
+    p_fantasma := null; end if;
   if auth.uid() is null then raise exception 'sem_login'; end if;
   if not exists (select 1 from corrida_pilotos where user_id = auth.uid()) then return jsonb_build_object('ok', false, 'erro', 'sem_piloto'); end if;
   if not corrida_placar_ok(p_placar, p_valor) then return jsonb_build_object('ok', false, 'erro', 'valor'); end if;
@@ -107,9 +115,11 @@ begin
     return jsonb_build_object('ok', false, 'erro', 'desafio'); end if;
   select valor into atual from corrida_recordes where user_id = auth.uid() and placar = p_placar;
   if atual is null or (menor and p_valor < atual) or (not menor and p_valor > atual) then
-    insert into corrida_recordes (user_id, placar, valor, nivel) values (auth.uid(), p_placar, round(p_valor, 2), p_nivel)
-    on conflict (user_id, placar) do update set valor = excluded.valor, nivel = excluded.nivel, atualizado_em = now();
+    insert into corrida_recordes (user_id, placar, valor, nivel, fantasma) values (auth.uid(), p_placar, round(p_valor, 2), p_nivel, p_fantasma)
+    on conflict (user_id, placar) do update set valor = excluded.valor, nivel = excluded.nivel, fantasma = excluded.fantasma, atualizado_em = now();
     melhorou := true;
+  elsif p_fantasma is not null and p_valor = atual then
+    update corrida_recordes set fantasma = p_fantasma where user_id = auth.uid() and placar = p_placar and fantasma is null;
   end if;
   return jsonb_build_object('ok', true, 'melhorou', melhorou);
 end $$;
@@ -122,7 +132,7 @@ begin
   if jsonb_typeof(p_lista) <> 'array' or jsonb_array_length(p_lista) > 60 then return 0; end if;
   for e in select * from jsonb_array_elements(p_lista) loop
     begin
-      r := corrida_enviar(e->>'p', (e->>'v')::numeric, nullif(e->>'n','')::int);
+      r := corrida_enviar(e->>'p', (e->>'v')::numeric, nullif(e->>'n','')::int, e->'f');
       if (r->>'melhorou')::boolean then n := n + 1; end if;
     exception when others then null;
     end;
@@ -151,6 +161,26 @@ language sql stable security definer set search_path = public as $$
            rank() over (partition by x.placar order by case when corrida_menor_melhor(x.placar) then x.valor else -x.valor end, x.atualizado_em) as pos
     from corrida_recordes x)
   select placar, count(*), max(case when user_id = auth.uid() then pos end) from r group by placar
+$$;
+
+-- fantasma para correr contra: o piloto logo acima de mim no placar (ou o 1º, se eu ainda não tenho marca);
+-- se eu já sou o 1º, devolve o meu próprio recorde
+create or replace function public.corrida_fantasma(p_placar text)
+returns jsonb language sql stable security definer set search_path = public as $$
+  with r as (
+    select x.user_id, x.valor, x.fantasma, p.apelido, p.mascote, p.cor,
+           rank() over (order by case when corrida_menor_melhor(p_placar) then x.valor else -x.valor end, x.atualizado_em) as pos
+    from corrida_recordes x join corrida_pilotos p using (user_id)
+    where x.placar = p_placar and x.fantasma is not null),
+  eu as (select pos from r where user_id = auth.uid())
+  select to_jsonb(t) - 'user_id' - 'pos' from (
+    select * from r
+    order by case
+      when (select pos from eu) is null then pos
+      when user_id = auth.uid() and (select pos from eu) = 1 then 0
+      when pos < (select pos from eu) then (select pos from eu) - pos
+      else 1000 + pos end
+    limit 1) t
 $$;
 
 -- ---------- pistas desafio ----------
@@ -209,8 +239,8 @@ $$;
 
 -- só quem está logado (inclusive login anônimo) usa as funções
 do $$ declare f text; begin
-  foreach f in array array['corrida_salvar_piloto(text,text,text)','corrida_enviar(text,numeric,int)','corrida_enviar_varios(jsonb)',
-    'corrida_ranking(text)','corrida_resumo()','corrida_criar_desafio(text,text,int,jsonb)','corrida_desafio(text)',
+  foreach f in array array['corrida_salvar_piloto(text,text,text)','corrida_enviar(text,numeric,int,jsonb)','corrida_enviar_varios(jsonb)',
+    'corrida_ranking(text)','corrida_fantasma(text)','corrida_resumo()','corrida_criar_desafio(text,text,int,jsonb)','corrida_desafio(text)',
     'corrida_desafios_recentes()','corrida_apagar_meus_dados()'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);

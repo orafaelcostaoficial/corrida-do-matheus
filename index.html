@@ -117,6 +117,9 @@ input.name{width:100%;max-width:420px;font-size:22px;font-weight:900;text-align:
 .mgcv{width:min(94vw,420px,58vh);height:min(94vw,420px,58vh);border-radius:16px;touch-action:none;margin:6px 0;display:block}
 .mghud{position:absolute;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:max(8px,env(safe-area-inset-top)) 10px 0;pointer-events:none}
 .mghud>*{pointer-events:auto}#crossInfo{background:rgba(0,0,0,.6);border-radius:12px;padding:6px 12px;font-weight:900;font-size:18px}
+.medals{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:420px}
+.medal{background:#1d2150;border:3px solid #fff2;border-radius:14px;padding:8px;text-align:center;opacity:.55}
+.medal.on{opacity:1;border-color:#ffd23f;box-shadow:0 0 10px #ffd23f55}.medal .me{font-size:30px}.medal b{display:block;font-size:13px}.medal small{display:block;font-size:11px;opacity:.75;margin-top:2px}
 </style>
 </head>
 <body>
@@ -153,7 +156,7 @@ input.name{width:100%;max-width:420px;font-size:22px;font-weight:900;text-align:
  <button class="btn big" style="background:linear-gradient(#69f0ae,#00c853)" onclick="go('sOnline')">🌍 PLACAR ONLINE</button>
  <button class="btn big gold" onclick="go('sTrofeus')">🏆 SALA DE TROFÉUS</button>
  <button class="btn gray" id="btnInstall" onclick="doInstall()">📲 INSTALAR O JOGO</button>
- <div class="row small"><span id="menuStars">⭐ 0/9</span><button class="btn mini" id="btnMute" onclick="toggleMute()">🔊</button></div>
+ <div class="row small"><span id="menuStars">⭐ 0/9</span><button class="btn mini" id="btnMute" onclick="toggleMute()">🔊</button><button class="btn mini" id="btnMusic" onclick="toggleMusic()">🎵</button></div>
  <div class="row"><button class="btn mini" id="optLand" onclick="toggleOpt('land')">📱 Deitado</button><button class="btn mini" id="optTilt" onclick="toggleOpt('tilt')">🎮 Inclinar</button></div>
  <button class="btn" style="background:linear-gradient(#ff8a80,#ff5252);color:#fff" onclick="shareGame()">📤 CHAMAR OS AMIGOS</button>
  <div class="hint">No PC: setas, espaço = freio, X = item</div>
@@ -164,6 +167,7 @@ input.name{width:100%;max-width:420px;font-size:22px;font-weight:900;text-align:
 <div id="sFases" class="screen">
  <h2>🏆 CORRIDA</h2>
  <div class="legend">3 voltas contra 3 rivais. Chegue no pódio para liberar a próxima fase!<br>🎁 Passe nas caixas para ganhar itens:<br>🚀 foguete • 🛢️ óleo • 💨 turbo • 🛡️ escudo • 🔧 conserto<br>Segure a curva em alta velocidade para soltar faíscas e ganhar MINI TURBO!</div>
+ <button class="btn big" style="background:linear-gradient(#ff8a65,#f4511e);color:#fff" onclick="startWeekly()">📅 DESAFIO DA SEMANA</button>
  <div class="lvbox"><div class="lvtitle">NÍVEL DOS ADVERSÁRIOS</div><div class="lvrow" id="lvRowF"></div><div class="lvname" id="lvNameF"></div></div>
  <h3>🏆 COPAS — 4 corridas seguidas, ganha quem somar mais pontos</h3>
  <div id="cupsList" style="width:100%;display:flex;flex-direction:column;align-items:center"></div>
@@ -193,6 +197,8 @@ input.name{width:100%;max-width:420px;font-size:22px;font-weight:900;text-align:
  <h2>🏆 SALA DE TROFÉUS</h2>
  <div id="trophyCups" style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:6px 0"></div>
  <div class="resbox" id="trophyStats"></div>
+ <h3>🏅 MEDALHAS <span id="medalCount"></span></h3>
+ <div class="medals" id="medalList"></div>
  <h3>FASES</h3>
  <table class="stand" id="trophyMaps"></table>
  <button class="btn gray" onclick="go('sMenu')">⬅️ VOLTAR</button>
@@ -469,9 +475,34 @@ let AC=null,eng=null;
 function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){AC=null}}if(AC&&AC.state==='suspended')AC.resume();return AC}
 function beep(f,dur,type,vol,f2){if(save.muted)return;const a=ac();if(!a)return;try{const o=a.createOscillator(),g=a.createGain();o.type=type||'square';o.frequency.setValueAtTime(f,a.currentTime);if(f2)o.frequency.exponentialRampToValueAtTime(f2,a.currentTime+dur);g.gain.setValueAtTime(vol||.1,a.currentTime);g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+dur);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+dur+.02)}catch(e){}}
 function tune(notes,step){notes.forEach((n,i)=>setTimeout(()=>beep(n,.18,'square',.09),i*(step||110)))}
-function startEngine(){if(save.muted||eng)return;const a=ac();if(!a)return;try{const o=a.createOscillator(),f=a.createBiquadFilter(),g=a.createGain();o.type='sawtooth';o.frequency.value=50;f.type='lowpass';f.frequency.value=420;g.gain.value=.035;o.connect(f);f.connect(g);g.connect(a.destination);o.start();eng={o,g}}catch(e){}}
-function stopEngine(){if(eng){try{eng.o.stop()}catch(e){}eng=null}}
-function toggleMute(){save.muted=!save.muted;persist();$('btnMute').textContent=save.muted?'🔇':'🔊';if(save.muted)stopEngine();else beep(660,.1)}
+function startEngine(){if(G&&!save.muted)musicStart(G.mode==='enduro'?'enduro':'race');if(save.muted||eng)return;const a=ac();if(!a)return;try{const o=a.createOscillator(),f=a.createBiquadFilter(),g=a.createGain();o.type='sawtooth';o.frequency.value=50;f.type='lowpass';f.frequency.value=420;g.gain.value=.035;o.connect(f);f.connect(g);g.connect(a.destination);o.start();eng={o,g}}catch(e){}}
+function stopEngine(){musicStop();if(eng){try{eng.o.stop()}catch(e){}eng=null}}
+
+/* ---- música (feita no código, original) ---- */
+const MUS={timer:0,step:0,next:0,song:null,name:''};let NOISE=null;
+const mtof=n=>440*Math.pow(2,(n-69)/12);
+function mkSong(bpm,roots,minor,arp,swing){return{bpm,roots,minor,arp,swing:swing||0}}
+const SONGS={
+ race:mkSong(150,[48,45,41,43],[0,1,0,0],[0,2,1,2,3,2,1,2,0,2,1,2,3,4,3,2]),
+ enduro:mkSong(160,[45,41,48,43],[1,0,0,0],[0,1,2,3,2,1,2,3,4,3,2,1,2,3,2,1]),
+ mini:mkSong(118,[48,41,45,43],[0,0,1,0],[0,-1,1,-1,2,-1,1,-1,0,-1,2,-1,3,-1,2,-1])};
+function musVoice(t,f,dur,type,vol){const a=AC;try{const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+.03)}catch(e){}}
+function musNoise(t,dur,vol,hp){const a=AC;try{if(!NOISE){NOISE=a.createBuffer(1,a.sampleRate*.5,a.sampleRate);const d=NOISE.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+ const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=NOISE;f.type='highpass';f.frequency.value=hp||6000;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(f);f.connect(g);g.connect(a.destination);s.start(t);s.stop(t+dur+.02)}catch(e){}}
+function musTick(){const a=AC,S=MUS.song;if(!a||!S)return;const sp=60/S.bpm/4;
+ while(MUS.next<a.currentTime+.2){const st=MUS.step,bar=Math.floor(st/16)%S.roots.length,i=st%16,r=S.roots[bar],t=MUS.next,mi=S.minor[bar];
+  const chord=mi?[0,3,7,12,15]:[0,4,7,12,16];
+  if(i%2===0)musVoice(t,mtof(r+(i%4===2?12:0)),sp*1.8,'triangle',.11);
+  const d=S.arp[i];if(d>=0&&(st>>6)%2===0||d>=0&&i%2===0)musVoice(t,mtof(r+24+chord[d%5]),sp*.9,'square',.022);
+  if(i%4===0)musVoice(t,i%8===0?110:80,.09,'sine',.18);
+  if(i%2===1)musNoise(t,.03,.035);
+  MUS.next+=sp;MUS.step++}}
+function musicStart(name){if(save.muted||save.music===false)return;const a=ac();if(!a)return;if(MUS.timer&&MUS.name===name)return;musicStop();MUS.song=SONGS[name]||SONGS.race;MUS.name=name;MUS.step=0;MUS.next=a.currentTime+.08;MUS.timer=setInterval(musTick,40);musTick()}
+function musicStop(){if(MUS.timer)clearInterval(MUS.timer);MUS.timer=0;MUS.name=''}
+function toggleMusic(){save.music=save.music===false;persist();paintMusic();if(save.music===false)musicStop();else toast('🎵 Música ligada nas corridas e minijogos')}
+function paintMusic(){const b=$('btnMusic');if(b)b.textContent=save.music===false?'🎵 Música: NÃO':'🎵 Música: SIM'}
+function sfxCrash(){if(save.muted)return;const a=ac();if(a)musNoise(a.currentTime,.35,.25,400)}
+function toggleMute(){save.muted=!save.muted;persist();$('btnMute').textContent=save.muted?'🔇':'🔊';if(save.muted){stopEngine();musicStop()}else beep(660,.1)}
 document.addEventListener('touchstart',()=>ac(),{once:true});document.addEventListener('mousedown',()=>ac(),{once:true});
 
 /* ================= sprites ================= */
@@ -697,6 +728,7 @@ function render3D(){
  for(const a of P.arch){const cx=(a.pts[0][0]+a.pts[2][0])/2,cy=(a.pts[0][1]+a.pts[2][1])/2,q=vis(cx,cy,P.half+30);if(q)L.push([q[1],6,a,q])}
  {const q=vis(P.archC[0],P.archC[1],P.half+30);if(q)L.push([q[1]-1,7,null,q])}
  for(const car of G.cars){if(car.player&&car.hp<=0)continue;const q=vis(car.x,car.y,30);if(q)L.push([q[1],1,car,q])}
+ {const gc=ghostPose();if(gc){const q=vis(gc.x,gc.y,30);if(q)L.push([q[1],8,gc,q])}}
  for(const b of G.boxes)if(b.hide<=0){const q=vis(b.x,b.y,20);if(q)L.push([q[1],2,b,q])}
  for(const it of G.items){if(it.hide>0)continue;const q=vis(it.x,it.y,20);if(q)L.push([q[1],3,it,q])}
  for(const r of G.rockets){const q=vis(r.x,r.y,20);if(q)L.push([q[1],4,r,q])}
@@ -725,6 +757,7 @@ function render3D(){
     break;
    case 6:drawBox(g,c,o.pts,o.h0,o.h1,o.c,sc(o.c,20),'rgba(0,0,0,.3)');break;
    case 7:bb(g,c,signSprite('LARGADA','#e53935',0),q,80,P.archW*.8,P.archW*.2);break;
+   case 8:{g.globalAlpha*=.45;drawKart3D(g,c,o,o.x,o.y,o.a);g.globalAlpha=1;if(q[1]>c.near+2&&q[1]<900){const s=c.F/q[1];TEXTS.push({x:c.cx+q[0]*s,y:c.hz+(c.h-44)*s,t:'👻 '+o.name,c:'#e0f7fa',sz:10})}break}
    case 1:{const a=o.a+o.spinA;drawKart3D(g,c,o,o.x,o.y,a);
     if(o.shield>0&&q[1]>c.near+2){const s=c.F/q[1];const sx=c.cx+q[0]*s,sy=c.hz+(c.h-14)*s;g.fillStyle='rgba(79,195,247,.22)';g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=1.5;g.beginPath();g.arc(sx,sy,30*s,0,7);g.fill();g.stroke()}
     if(!o.player&&q[1]>c.near+2&&q[1]<700){const s=c.F/q[1];TEXTS.push({x:c.cx+q[0]*s,y:c.hz+(c.h-44)*s,t:o.name,c:'#fff',sz:10})}
@@ -801,6 +834,7 @@ function render2D(){
  for(const o of P.obs){if(o.cx+80<vx0||o.cx-80>vx1||o.cy+80<vy0||o.cy-80>vy1)continue;drawObs2D(g,o)}
  for(const r of G.rockets){g.save();g.translate(r.x,r.y);g.rotate(r.a);g.fillStyle='#e53935';g.fillRect(-9,-4,16,8);g.fillStyle='#fff';g.fillRect(7,-3,6,6);g.restore()}
  for(const q of G.parts)if(!q.text){g.globalAlpha=Math.max(0,q.life/q.max);g.fillStyle=q.c;g.beginPath();g.arc(q.x,q.y,q.s,0,7);g.fill();if(q.bub){g.strokeStyle='rgba(255,255,255,.9)';g.lineWidth=1.5;g.stroke()}}g.globalAlpha=1;
+ {const gc=ghostPose();if(gc){g.globalAlpha=.45;drawCar(g,gc,gc.x,gc.y,gc.a,1);g.globalAlpha=1}}
  for(const c of G.cars){if(c.player&&c.hp<=0)continue;drawCar(g,c,c.x,c.y,c.a+c.spinA,1);if(c.shield>0){g.strokeStyle='rgba(79,195,247,.9)';g.lineWidth=3;g.beginPath();g.arc(c.x,c.y,30,0,7);g.stroke()}}
  if(G.mode==='race'){const p=G.player;g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=2;g.beginPath();g.moveTo(p.x-8,p.y-38);g.lineTo(p.x+8,p.y-38);g.lineTo(p.x,p.y-28);g.closePath();g.fill();g.stroke()}
  g.textAlign='center';g.textBaseline='middle';
@@ -813,10 +847,10 @@ function go(id){
  if(id!=='sPark'&&id!=='sCross'&&typeof mgStop==='function')mgStop();
  SCREENS.forEach(s=>$(s).classList.toggle('on',s===id));
  if(id==='sEditor')buildEditor();
- if(id==='sTrofeus')buildTrophies();
+ if(id==='sTrofeus'){buildTrophies();checkMedals();buildMedals()}
  if(id==='sMini')buildMini();
  if(id==='sOnline')buildOnline();
- if(id==='sMenu'){$('menuWallet').innerHTML=walletHTML();$('menuStars').textContent='⭐ '+totalStars()+'/'+(NM*3)+' estrelas';$('btnMute').textContent=save.muted?'🔇':'🔊';paintOpts()}
+ if(id==='sMenu'){$('menuWallet').innerHTML=walletHTML();$('menuStars').textContent='⭐ '+totalStars()+'/'+(NM*3)+' estrelas';$('btnMute').textContent=save.muted?'🔇':'🔊';paintOpts();paintMusic()}
  if(id==='sFases'){buildFases();buildLevel('lvRowF','lvNameF')}
  if(id==='sEnduro'){buildLevel('lvRowE','lvNameE');$('enduroRec').innerHTML=`🏅 Recorde: <b>${(save.enduroBest||0).toFixed(1)} km</b>`}if(id==='sLivre')buildLivre();if(id==='sGaragem')buildGarage();
  beep(520,.05,'square',.05);
@@ -894,14 +928,14 @@ function edSave(){
  if(!ED.track){toast('Desenhe a pista primeiro ✏️');return}
  const name=(($('edName').value||'').trim().toUpperCase()||('MINHA PISTA '+(save.customs.length+1))).slice(0,16);
  if(ED.editId){const c=save.customs.find(x=>x.id===ED.editId);if(c){Object.assign(c,{name,theme:ED.theme,w:ED.w,pts:ED.track});[mapCache,CDEF,SKY].forEach(o=>delete o[c.id]);delete save.customBest[c.id];delete save.customBest['f'+c.id]}}
- else{if(save.customs.filter(c=>!c.desafio).length>=12){toast('Você já tem 12 pistas. Apague uma para salvar outra.');return}
+ else{if(save.customs.filter(c=>!c.desafio&&!c.semana).length>=12){toast('Você já tem 12 pistas. Apague uma para salvar outra.');return}
   const id='c'+Date.now().toString(36);save.customs.push({id,name,theme:ED.theme,w:ED.w,pts:ED.track,seed:(Math.random()*1e6)|0});ED.editId=id}
- persist();tune([600,800,1000],70);toast('💾 Pista salva!');buildEdList();
+ persist();tune([600,800,1000],70);toast('💾 Pista salva!');buildEdList();setTimeout(checkMedals,600);
 }
 let pendingDel='';
 function buildEdList(){
  const el=$('edList');el.innerHTML='';
- const mine=save.customs.filter(c=>!c.desafio);if(!mine.length){el.innerHTML='<div class="legend">Nenhuma pista ainda. Desenhe a primeira! 🏁</div>';return}
+ const mine=save.customs.filter(c=>!c.desafio&&!c.semana);if(!mine.length){el.innerHTML='<div class="legend">Nenhuma pista ainda. Desenhe a primeira! 🏁</div>';return}
  mine.slice().reverse().forEach(c=>{const d=document.createElement('div');d.className='ccard';d.appendChild(thumb(c.id));const t=save.customBest[c.id];
   const info=document.createElement('div');info.innerHTML=`<b>${c.name}</b><small style="display:block;opacity:.75">${(THEMES.find(x=>x[0]===c.theme)||['',''])[1]}${t?' • Melhor tempo '+fmtTime(t):''}</small>`;
   const cb=document.createElement('div');cb.className='cb';
@@ -1006,7 +1040,7 @@ function startGame(mode,mi){
  G.cars.forEach(c=>{const n=nearFull(P,c.x,c.y);c.cur=n.i;c.prog=n.i>P.N/2?n.i-P.N:n.i});
  if(mode==='race'){G.boxes=P.boxes.map(b=>({x:b.x,y:b.y,hide:0}));const N=P.N;[.21,.46,.71,.94].forEach(f=>{const k0=Math.floor(N*f),off=pick([-.45,0,.45])*P.half;for(let j=0;j<5;j++){const k=(k0+j*2)%N,p=P.path[k],d=P.dir[k];G.items.push({type:'coin',x:p[0]-Math.sin(d)*off,y:p[1]+Math.cos(d)*off,t:Math.random()*100,r:12,hide:0})}})}
  else{const add=(t,n)=>{for(let k=0;k<n;k++)G.items.push(spawnItem(t))};add('coin',38);add('gem',7);add('wrench',3);add('bolt',3);add('clock',2)}
- const p=G.player;
+ const p=G.player;G.trace=[];G.rghost=null;if(mode==='race'&&!CUP)ghostLoad(mi);
  G.cam={x:p.x,y:p.y,z:baseZoom()};
  G.c3={yaw:p.a,x:p.x-Math.cos(p.a)*CD,y:p.y-Math.sin(p.a)*CD,h:CH};
  SCREENS.forEach(s=>$(s).classList.remove('on'));
@@ -1037,7 +1071,7 @@ function explode(x,y){for(let k=0;k<60;k++){const a=Math.random()*7,v=Math.rando
 function damage(n){
  const p=G.player;if(G.state!=='race'&&G.state!=='free')return;
  if(p.shield>0){p.shield=0;sparks(p.x,p.y,10,14);beep(900,.15,'square',.1,300);floatText(p.x,p.y,'ESCUDO!','#4fc3f7');return}
- p.hp=Math.max(0,p.hp-n);G.shake=10;vib(45);beep(120,.18,'sawtooth',.16,60);floatText(p.x,p.y,'-'+n,'#ff5252');
+ p.hp=Math.max(0,p.hp-n);G.shake=10;vib(45);beep(120,.18,'sawtooth',.16,60);sfxCrash();floatText(p.x,p.y,'-'+n,'#ff5252');
  if(p.hp<=0){explode(p.x,p.y);G.shake=25;vib([80,40,120]);beep(80,.6,'sawtooth',.25,30);stopEngine();G.state='dead';G.endT=1.8;showMsg('💥',1500,90)}
 }
 function hitCar(c,why){
@@ -1207,6 +1241,7 @@ function update(dt){
   if(n!==g.lastCount&&n<=3){g.lastCount=n;if(n>0){showMsg(String(n),800,90);beep(440,.15,'square',.12)}else{showMsg('JÁ!',800,90);beep(880,.35,'square',.14);g.state=g.mode;startEngine()}}}
  if(g.state!=='countdown'){
   if(g.state==='race'||g.state==='free')g.t+=dt/60;
+  if(g.mode==='race'&&g.state==='race'&&!g.player.finished){const pl=g.player;while(g.trace.length/3<=g.t*4)g.trace.push(Math.round(pl.x),Math.round(pl.y),Math.round(pl.a*100))}
   for(const c of g.cars){let inp;
    if(c.player){if(c.autopilot)inp=aiControl(c);else if(g.state==='race'||g.state==='free')inp=playerInput();else inp={gas:0,brake:1,steer:0}}
    else inp=aiControl(c);
@@ -1340,7 +1375,7 @@ function updateEnduro(dt){
   const dz=c.z-pz;
   if(run&&Math.abs(dz)<S*.9&&Math.abs(c.x-g.x)<.5&&g.hitCd<=0){g.hitCd=35;g.crashes++;
    if(dz>=0){g.speed=Math.min(g.speed,c.sp*.6);g.pos=c.z-EN.PZ-S*1.05}else{c.z=pz-S*1.2}
-   g.boost=0;g.shake=12;vib(60);beep(120,.25,'sawtooth',.16,50);showMsg('💥',500,60)}
+   g.boost=0;g.shake=12;vib(60);beep(120,.25,'sawtooth',.16,50);sfxCrash();showMsg('💥',500,60)}
   const ah=c.z-pz>0;if(c.ahead&&!ah)g.passed++;else if(!c.ahead&&ah)g.passed--;c.ahead=ah}
  g.traffic=g.traffic.filter(c=>c.z>g.pos-S*4&&c.z<g.pos+S*EN.DRAW*1.4);
  while(g.nextZ<g.pos+EN.PZ+EN.SEG*EN.DRAW*.92){spawnTraffic(g.nextZ);g.nextZ+=EN.SEG*EN_GAP[l]*(.7+Math.random()*.6)}
@@ -1505,6 +1540,8 @@ function showResult(){
   const dead=p.hp<=0,place=dead?0:g.place,stars=place>=1&&place<=3?4-place:0;
   if(!custom&&stars>save.stars[g.mi])save.stars[g.mi]=stars;
   save.stats.races++;if(place===1){save.stats.wins++;if(!custom)save.mapWins[g.mi]=(save.mapWins[g.mi]||0)+1}if(place>=1&&place<=3)save.stats.podiums++;
+  {const k=raceKey(g.mi),old=custom?save.customBest[g.mi]:save.raceBest[g.mi];if(k&&place>=1&&(!old||p.ftime<old)&&g.trace.length>30){(save.ghosts=save.ghosts||{})[k]={n:save.name,s:{c:p.color,t:p.type,m:p.mascot,k:p.skin,u:p.num},p:g.trace}}}
+  if(place>=1&&G.rghost&&G.rghost.time&&p.ftime<G.rghost.time&&!G.rghost.mine){save.stats.ghostWins=(save.stats.ghostWins||0)+1;h+=`<div class="banner">👻 Você venceu o fantasma de ${G.rghost.name}!</div>`}
   if(custom&&place>=1&&(!save.customBest[g.mi]||p.ftime<save.customBest[g.mi]))save.customBest[g.mi]=p.ftime;
   if(!custom&&place>=1&&(!save.raceBest[g.mi]||p.ftime<save.raceBest[g.mi])){save.raceBest[g.mi]=p.ftime;(save.raceLv=save.raceLv||{})[g.mi]=save.level}
   earnC=Math.round(([60,35,20,8][place-1]||0)*LV_REW[lv()])+g.coins;
@@ -1540,7 +1577,7 @@ function showResult(){
   h+=`<button class="btn big green" onclick="startGame('free',${miArg(g.mi)})">🔁 JOGAR DE NOVO</button>`;
   if(rec&&g.score>0)setTimeout(confetti,100);
  }
- if(g.mode==='race'&&!CUP){const dz=typeof g.mi==='string'&&save.customs.find(x=>x.id===g.mi&&x.desafio);if(dz)h+=`<button class="btn gold" onclick="$('sResult').classList.remove('on');toMenu();NV.tab='desafio';go('sOnline');nvVerDesafio('${dz.desafio}')">🏅 PLACAR DO DESAFIO</button>`}
+ if(g.mode==='race'&&!CUP){const wz=typeof g.mi==='string'&&save.customs.find(x=>x.id===g.mi&&x.semana);if(wz)h+=`<button class="btn gold" onclick="$('sResult').classList.remove('on');toMenu();NV.tab='semana';go('sOnline')">🏅 PLACAR DA SEMANA</button>`;const dz=typeof g.mi==='string'&&save.customs.find(x=>x.id===g.mi&&x.desafio);if(dz)h+=`<button class="btn gold" onclick="$('sResult').classList.remove('on');toMenu();NV.tab='desafio';go('sOnline');nvVerDesafio('${dz.desafio}')">🏅 PLACAR DO DESAFIO</button>`}
  save.coins+=earnC;save.gems+=earnG;persist();nvAfterResult();
  h=`<div class="earn">+${earnC} 💰${earnG?`  +${earnG} 💎`:''}</div>`+h;
  h+=`<div class="wallet">${walletHTML()}</div><button class="btn gray" onclick="toMenu()">🏠 MENU</button>`;
@@ -1568,7 +1605,7 @@ try{if('serviceWorker' in navigator&&location.protocol==='https:'&&location.host
 /* ---- comum ---- */
 if(!Array.isArray(save.park))save.park=[];if(!Array.isArray(save.cross))save.cross=[];
 const MG={loop:0,mode:null};
-function mgStop(){cancelAnimationFrame(MG.loop);MG.loop=0;MG.mode=null}
+function mgStop(){cancelAnimationFrame(MG.loop);MG.loop=0;MG.mode=null;musicStop()}
 function mgCanvas(c){const r=c.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));if(c.width!==w||c.height!==h){c.width=w;c.height=h}const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);return{g,W:r.width,H:r.height}}
 const starsTxt=n=>'★'.repeat(n)+'☆'.repeat(3-n);
 function mgCarTop(g,x,y,len,wid,col,horiz,opt){// carro visto de cima, centro (x,y)
@@ -1603,7 +1640,7 @@ const PK={};
 function parkStart(i){mgStop();mgResClose();const[mv,s]=PARK_LV[i].split(':');PK.i=i;PK.opt=+mv;PK.cars=[];
  for(let k=0;k<s.length;k+=4){const n=PK.cars.length;PK.cars.push({r:+s[k],c:+s[k+1],l:+s[k+2],h:s[k+3]==='1',col:n===0?COLORS[save.color].c:PCOLS[(n*5+i)%PCOLS.length],bus:+s[k+2]===3,img:n===0?'car_red_1':'car_'+['blue','green','yellow','black'][(n+i)%4]+'_'+(+s[k+2]===3?4:[1,2,3,5][(n*7+i)%4])})}
  PK.moves=0;PK.hist=[];PK.drag=null;PK.out=0;PK.won=false;
- go('sPark');$('parkTitle').textContent='🅿️ FASE '+(i+1);parkHud();ac();
+ go('sPark');$('parkTitle').textContent='🅿️ FASE '+(i+1);parkHud();ac();musicStart('mini');
  MG.mode='park';const loop=()=>{parkDraw();MG.loop=requestAnimationFrame(loop)};loop()}
 function parkHud(){$('parkInfo').innerHTML=`Jogadas: <b>${PK.moves}</b> • Mínimo: <b>${PK.opt}</b>`}
 function parkGeom(){const c=$('parkCv'),{g,W,H}=mgCanvas(c),m=W*.07,cell=(W-m*2)/6;return{g,W,H,m,cell}}
@@ -1634,7 +1671,7 @@ function parkUp(e){if(!PK.drag)return;const d=PK.drag,o=PK.cars[d.j];PK.drag=nul
  if(v!==d.start){PK.moves++;PK.hist.push([d.j,d.start]);beep(700,.04,'square',.05);parkHud()}
  if(d.j===0&&o.c===4){PK.won=true;PK.done=0;PK.out=0;tune([523,659,784,1046],90);vib(40)}}
 function parkUndo(){if(PK.won||!PK.hist.length)return;const[j,v]=PK.hist.pop(),o=PK.cars[j];if(o.h)o.c=v;else o.r=v;PK.moves--;parkHud();beep(400,.05)}
-function parkWin(){const st=PK.moves<=PK.opt?3:PK.moves<=PK.opt+Math.ceil(PK.opt*.5)+1?2:1;const earn=mgReward(save.park,PK.i,st,10);setTimeout(confetti,50);
+function parkWin(){musicStop();const st=PK.moves<=PK.opt?3:PK.moves<=PK.opt+Math.ceil(PK.opt*.5)+1?2:1;const earn=mgReward(save.park,PK.i,st,10);setTimeout(confetti,50);
  const nx=PK.i+1<PARK_LV.length;
  mgResult(`<h2>🎉 SAIU!</h2><div class="bigstars">${[0,1,2].map(k=>`<span class="${k<st?'on':''}">★</span>`).join('')}</div><div class="resbox">Jogadas: <b>${PK.moves}</b> (mínimo possível: <b>${PK.opt}</b>)${earn?`<br>💰 +${earn} moedas`:''}</div>
  ${nx?`<button class="btn big green" onclick="parkStart(${PK.i+1})">➡️ PRÓXIMA FASE</button>`:'<div class="banner">🏆 VOCÊ PASSOU TODAS!</div>'}<button class="btn yellow" onclick="parkStart(${PK.i})">🔁 JOGAR DE NOVO</button><button class="btn gray" onclick="mgResClose();go('sMini')">⬅️ FASES</button>`)}
@@ -1661,7 +1698,7 @@ function crossStart(i){mgStop();mgResClose();const L=CROSS_LV[i];lockLand();
  // pré-popular o trânsito para não começar vazio
  go('sCross');ac();
  for(const lane of[0,1]){let u=0;while(u<1.2){CR.traffic.push(crossCar(lane,lane?1.2-u:u-.2));u+=crossGap()}}
- $('crossPauseBtn').textContent='⏸';crossHud();MG.mode='cross';CR.lastT=performance.now();
+ $('crossPauseBtn').textContent='⏸';crossHud();MG.mode='cross';musicStart('mini');CR.lastT=performance.now();
  const loop=now=>{const dt=Math.min(.05,(now-CR.lastT)/1000);CR.lastT=now;if(!CR.pause)crossUpdate(dt);crossDraw();MG.loop=requestAnimationFrame(loop)};MG.loop=requestAnimationFrame(loop)}
 function crossGeom(){const c=$('crossCv'),{g,W,H}=mgCanvas(c);const LH=clamp(Math.min(H*.13,W*.09),34,74),cy=H*.52;return{g,W,H,LH,cy,CL:LH*1.55,CW:LH*.72}}
 function crossGap(){const G2=crossGeom(),[a,b]=CR.L.gap;return(a+Math.random()*(b-a))*G2.CL/G2.W}
@@ -1692,7 +1729,7 @@ function crossUpdate(dt){const G2=crossGeom(),{W,LH}=G2,L=CR.L,v=L.sp*LH/W;
  const all=CR.traffic.map(c=>({c,b:crossBox(c,G2),me:0})).concat(CR.mine.map(c=>({c,b:crossBox(c,G2),me:1})));
  for(let a=0;a<all.length;a++)for(let b=a+1;b<all.length;b++){const A=all[a],B=all[b];if(!A.me&&!B.me)continue;if(A.c.dead||B.c.dead)continue;
   if(Math.abs(A.b.x-B.b.x)<(A.b.hw+B.b.hw)*.86&&Math.abs(A.b.y-B.b.y)<(A.b.hh+B.b.hh)*.86){A.c.dead=B.c.dead=1;CR.fx.push({x:(A.b.x+B.b.x)/2,y:(A.b.y+B.b.y)/2,t:0});
-   if(!CR.over){CR.lives--;vib(120);beep(110,.35,'sawtooth',.16,45);if(CR.lives<=0)crossEnd(false)}}}
+   if(!CR.over){CR.lives--;vib(120);beep(110,.35,'sawtooth',.16,45);sfxCrash();if(CR.lives<=0)crossEnd(false)}}}
  CR.traffic=CR.traffic.filter(c=>!c.dead);CR.mine=CR.mine.filter(c=>!c.dead);
  CR.fx.forEach(f=>f.t+=dt);CR.fx=CR.fx.filter(f=>f.t<.9);
  if(!CR.over)crossHud()}
@@ -1713,7 +1750,7 @@ function crossDraw(){const G2=crossGeom(),{g,W,H,LH,cy,CL,CW}=G2;
  const draw=c=>{const b=crossBox(c,G2);if(c.ph==='in')mgCarTop(g,b.x,b.y,b.hh*2,b.hw*2,c.col,false,{img:c.img,flip:c.lane===1,label:'★'});else mgCarTop(g,b.x,b.y,b.hw*2,b.hh*2,c.col,true,{img:c.img,flip:c.lane===0,bus:c.bus,label:c.rp?'★':''})};
  CR.traffic.forEach(draw);CR.mine.forEach(draw);
  for(const f of CR.fx){g.globalAlpha=1-f.t/.9;g.font=`${Math.round(LH*(1+f.t))}px ${typeof EMOJI_FONT!=='undefined'?EMOJI_FONT:'sans-serif'}`;g.textAlign='center';g.textBaseline='middle';g.fillText('💥',f.x,f.y);g.globalAlpha=1}}
-function crossEnd(win){if(CR.over)return;CR.over=1;crossHud();
+function crossEnd(win){if(CR.over)return;CR.over=1;crossHud();musicStop();
  if(win){const st=CR.lives;const earn=mgReward(save.cross,CR.i,st,15);tune([523,659,784,1046],90);setTimeout(confetti,50);const nx=CR.i+1<CROSS_LV.length;
   setTimeout(()=>mgResult(`<h2>🎉 TODOS NA PISTA!</h2><div class="bigstars">${[0,1,2].map(k=>`<span class="${k<st?'on':''}">★</span>`).join('')}</div><div class="resbox">Carros: <b>${CR.done}</b> • Batidas: <b>${3-CR.lives}</b>${earn?`<br>💰 +${earn} moedas`:''}</div>
   ${nx?`<button class="btn big green" onclick="crossStart(${CR.i+1})">➡️ PRÓXIMA FASE</button>`:'<div class="banner">🏆 VOCÊ PASSOU TODAS!</div>'}<button class="btn yellow" onclick="crossStart(${CR.i})">🔁 JOGAR DE NOVO</button><button class="btn gray" onclick="crossExit()">⬅️ FASES</button>`),700)}
@@ -1724,7 +1761,8 @@ function crossPause(){if(CR.over)return;CR.pause=!CR.pause;$('crossPauseBtn').te
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&MG.mode==='cross'&&!CR.pause&&!CR.over)crossPause()});
 
 /* ================= PLACAR ONLINE (Supabase, mesmo projeto d'A Jornada) ================= */
-const NV={url:'https://ozxkmggizdomfwavujxc.supabase.co',key:'sb_publishable_2kmwwgU5AeY6Vnp87RK8zQ_M3M051Pg',SK:'corrida.sessao',tab:'enduro',sub:0,busy:false};
+if(!save.stats.ghostWins)save.stats.ghostWins=0;
+const NV={url:'https://ozxkmggizdomfwavujxc.supabase.co',key:'sb_publishable_2kmwwgU5AeY6Vnp87RK8zQ_M3M051Pg',SK:'corrida.sessao',tab:'semana',sub:0,busy:false};
 const SITE='https://orafaelcostaoficial.github.io/corrida-do-matheus/';
 const MASC_EMO={capacete:'⛑️',ursinho:'🧸',cachorro:'🐶',gato:'🐱',panda:'🐼',coelho:'🐰',raposa:'🦊',pinguim:'🐧',sapo:'🐸',leao:'🦁',robo:'🤖',dino:'🦖'};
 if(!save.raceBest||typeof save.raceBest!=='object')save.raceBest={};
@@ -1743,17 +1781,19 @@ function nvErrMsg(e){if(!navigator.onLine)return'Sem internet agora. Tente de no
 const nvSum=a=>(a||[]).reduce((x,y)=>x+(y||0),0);
 function nvLista(){const L=[],n=save.level;
  if(save.enduroBest>0)L.push({p:'enduro',v:+save.enduroBest.toFixed(2),n});
- MAPS.forEach((m,i)=>{if(save.raceBest[i])L.push({p:'fase:'+i,v:+save.raceBest[i].toFixed(2),n:save.raceLv&&save.raceLv[i]||n});if(save.best[i])L.push({p:'livre:'+i,v:save.best[i]})});
- save.customs.forEach(c=>{if(c.desafio&&save.customBest[c.id])L.push({p:'desafio:'+c.desafio,v:+save.customBest[c.id].toFixed(2),n})});
- const pk=nvSum(save.park),cr=nvSum(save.cross);if(pk)L.push({p:'park',v:pk});if(cr)L.push({p:'cross',v:cr});return L}
+ const gh=k=>save.ghosts&&save.ghosts[k]||undefined;
+ MAPS.forEach((m,i)=>{if(save.raceBest[i])L.push({p:'fase:'+i,v:+save.raceBest[i].toFixed(2),n:save.raceLv&&save.raceLv[i]||n,f:gh('fase:'+i)});if(save.best[i])L.push({p:'livre:'+i,v:save.best[i]})});
+ save.customs.forEach(c=>{const k=c.desafio?'desafio:'+c.desafio:c.semana?'semana:'+c.semana:null;if(k&&save.customBest[c.id])L.push({p:k,v:+save.customBest[c.id].toFixed(2),n,f:gh(k)})});
+ const pk=nvSum(save.park),cr=nvSum(save.cross);if(pk)L.push({p:'park',v:pk});if(cr)L.push({p:'cross',v:cr});
+ const sent=save.nvSent||{};return L.filter(e=>sent[e.p]!==e.v+(e.f?'f':''))}
 async function nvPiloto(){const o=save.online,want={apelido:o.apelido,mascote:save.mascot,cor:COLORS[save.color].c};
  if(o.mascote!==want.mascote||o.cor!==want.cor||o.perdido){const r=await nvRpc('corrida_salvar_piloto',{p_apelido:want.apelido,p_mascote:want.mascote,p_cor:want.cor});if(r&&r.ok){Object.assign(o,want);delete o.perdido;persist()}}}
 async function nvSync(quiet){if(!save.online||NV.busy)return;NV.busy=true;
- try{await nvPiloto();const n=await nvRpc('corrida_enviar_varios',{p_lista:nvLista()});if(n>0&&!quiet)toast('🌍 Novo recorde enviado para o placar online!')}catch(e){}finally{NV.busy=false}}
-function nvAfterResult(){if(save.online)setTimeout(()=>nvSync(false),400)}
+ try{await nvPiloto();const lista=nvLista();if(!lista.length)return;const n=await nvRpc('corrida_enviar_varios',{p_lista:lista});save.nvSent=save.nvSent||{};lista.forEach(e=>save.nvSent[e.p]=e.v+(e.f?'f':''));persist();if(n>0&&!quiet)toast('🌍 Novo recorde enviado para o placar online!')}catch(e){}finally{NV.busy=false}}
+function nvAfterResult(){setTimeout(checkMedals,300);if(save.online)setTimeout(()=>nvSync(false),400)}
 
 /* ---- tela ---- */
-const NV_TABS=[['enduro','🏁 Enduro'],['fase','🏆 Fases'],['livre','⭐ Livre'],['desafio','🌍 Desafios'],['park','🅿️ Estac.'],['cross','🚦 Cruzam.']];
+const NV_TABS=[['semana','📅 Semana'],['enduro','🏁 Enduro'],['fase','🏆 Fases'],['livre','⭐ Livre'],['desafio','🌍 Desafios'],['park','🅿️ Estac.'],['cross','🚦 Cruzam.']];
 function buildOnline(){const me=$('onMe');
  if(!save.online){me.innerHTML=`<b>Crie seu piloto para entrar no placar!</b><br><small style="opacity:.8">Só o apelido aparece para os outros. Nada de nome completo 😉 O piloto fica guardado neste celular.</small>
   <input class="name" id="onApelido" maxlength="14" autocomplete="off" style="margin-top:8px" value="${(save.name||'').replace(/[^A-Za-zÀ-ÿ0-9 ._-]/g,'').slice(0,14)}">
@@ -1764,18 +1804,19 @@ function buildOnline(){const me=$('onMe');
  const sb=$('onSub');sb.innerHTML='';
  if(NV.tab==='fase'||NV.tab==='livre'){MAPS.forEach((m,i)=>{const b=document.createElement('button');b.className='chip'+(NV.sub===i?' sel':'');b.textContent=m.emoji+' '+(i+1);b.onclick=()=>{NV.sub=i;buildOnline()};sb.appendChild(b)})}
  if(NV.tab==='desafio'){nvDesafios();return}
+ if(NV.tab==='semana'){const box=$('onBody');box.innerHTML='';const w=weekTrack();const d=document.createElement('div');d.className='legend';d.innerHTML=`📅 <b>${w.name}</b> — pista nova toda segunda, placar zera junto.<br>Termina em ${weekLeft()}.`;box.appendChild(d);const b=document.createElement('button');b.className='btn green';b.textContent='🏁 CORRER NA PISTA DA SEMANA';b.onclick=()=>startWeekly();box.appendChild(b);const r=document.createElement('div');r.style.cssText='width:100%;display:flex;flex-direction:column;align-items:center';box.appendChild(r);nvMostrar('semana:'+weekKey(),r,'📅 Melhores tempos da semana');return}
  nvMostrar(NV.tab==='fase'||NV.tab==='livre'?NV.tab+':'+NV.sub:NV.tab)}
 async function nvCriar(){const a=($('onApelido').value||'').trim().toUpperCase();if(a.length<2){toast('Escreva um apelido com pelo menos 2 letras');return}
  const b=$('onCriar');b.disabled=true;b.textContent='⏳ Criando...';
  try{const r=await nvRpc('corrida_salvar_piloto',{p_apelido:a,p_mascote:save.mascot,p_cor:COLORS[save.color].c});
   if(!r||!r.ok){toast('Esse apelido não pode. Escolha outro 🙂');b.disabled=false;b.textContent='✅ CRIAR MEU PILOTO';return}
-  save.online={apelido:r.apelido,mascote:save.mascot,cor:COLORS[save.color].c};persist();tune([600,800,1000],70);toast('🌍 Piloto criado!');await nvSync(true);buildOnline();if(NV.pend){const c2=NV.pend;NV.pend=null;nvVerDesafio(c2)}}
+  save.online={apelido:r.apelido,mascote:save.mascot,cor:COLORS[save.color].c};persist();setTimeout(checkMedals,1500);tune([600,800,1000],70);toast('🌍 Piloto criado!');await nvSync(true);buildOnline();if(NV.pend){const c2=NV.pend;NV.pend=null;nvVerDesafio(c2)}}
  catch(e){toast(nvErrMsg(e));b.disabled=false;b.textContent='✅ CRIAR MEU PILOTO'}}
-function nvFmt(placar,v){if(placar==='enduro')return(+v).toFixed(1)+' km';if(/^(fase|desafio)/.test(placar))return fmtTime(+v);if(placar==='park'||placar==='cross')return v+' ★';return Math.round(v)+' pts'}
+function nvFmt(placar,v){if(placar==='enduro')return(+v).toFixed(1)+' km';if(/^(fase|desafio|semana)/.test(placar))return fmtTime(+v);if(placar==='park'||placar==='cross')return v+' ★';return Math.round(v)+' pts'}
 function nvTitulo(placar){if(placar==='enduro')return'🏁 Quem foi mais longe no Enduro';if(placar.startsWith('fase:')){const m=MAPS[+placar.slice(5)];return`🏆 Melhor tempo — ${m.emoji} ${m.nome}`}if(placar.startsWith('livre:')){const m=MAPS[+placar.slice(6)];return`⭐ Mais pontos no Estilo Livre — ${m.emoji} ${m.nome}`}
  if(placar==='park')return'🅿️ Mais estrelas no Estacionamento';if(placar==='cross')return'🚦 Mais estrelas no Cruzamento';return'🌍 Pista desafio'}
 async function nvMostrar(placar,el,titulo){el=el||$('onBody');el.innerHTML='<div class="legend">⏳ Carregando placar...</div>';
- try{await nvSync(true);const rows=await nvRpc('corrida_ranking',{p_placar:placar});const lvl=/^(enduro|fase|desafio)/.test(placar);
+ try{await nvSync(true);const rows=await nvRpc('corrida_ranking',{p_placar:placar});const lvl=/^(enduro|fase|desafio|semana)/.test(placar);
   let h=`<h3>${titulo||nvTitulo(placar)}</h3>`;
   if(!rows||!rows.length)h+='<div class="legend">Ninguém marcou ainda. Seja o primeiro! 🏁</div>';
   else h+=`<table class="stand">${rows.map(r=>`<tr class="${r.eu?'me':''}"><td>${r.pos<=3?['🥇','🥈','🥉'][r.pos-1]:r.pos+'º'}</td><td>${MASC_EMO[r.mascote]||'🏎️'} <span style="color:${r.cor}">●</span> ${r.apelido}</td><td style="text-align:right">${nvFmt(placar,r.valor)}${lvl&&r.nivel?`<br><small style="opacity:.6">nível ${r.nivel}</small>`:''}</td></tr>`).join('')}</table>`;
@@ -1800,7 +1841,7 @@ async function nvCorrerDesafio(code){
   catch(e){toast(nvErrMsg(e));return}}
  CUP=null;startGame('race',c.id)}
 async function nvCompartilhar(c){if(!save.online){toast('Crie seu piloto no 🌍 Placar Online primeiro');go('sOnline');return}
- try{toast('⏳ Enviando a pista...');const code=await nvRpc('corrida_criar_desafio',{p_nome:c.name,p_tema:c.theme,p_largura:c.w,p_pts:c.pts});c.shared=code;persist();
+ try{toast('⏳ Enviando a pista...');const code=await nvRpc('corrida_criar_desafio',{p_nome:c.name,p_tema:c.theme,p_largura:c.w,p_pts:c.pts});c.shared=code;persist();setTimeout(checkMedals,2500);
   // a pista do criador também conta no placar do desafio
   if(!save.customs.find(x=>x.desafio===code)){save.customs.push({id:'d'+code,name:c.name,theme:c.theme,w:c.w,pts:c.pts.map(p=>p.slice()),seed:codeSeed(code),desafio:code,autor:save.online.apelido});persist()}
   nvShare(code,c.name)}
@@ -1814,6 +1855,57 @@ async function nvApagar(){if(!nvDelPend){nvDelPend=true;toast('Toque de novo par
 // link de desafio: ...?desafio=ABC123
 function nvLinkInicial(){const m=/[?&]desafio=([A-Za-z0-9]{6})/.exec(location.search);if(!m)return;const code=m[1].toUpperCase();try{history.replaceState(null,'',location.pathname)}catch(e){}
  NV.tab='desafio';go('sOnline');if(save.online)setTimeout(()=>nvVerDesafio(code),300);else{NV.pend=code;toast('Crie seu piloto e depois corra no desafio! 🏁')}}
+
+/* ---- fantasma nas corridas ---- */
+function raceKey(mi){if(typeof mi==='number')return'fase:'+mi;const c=save.customs.find(x=>x.id===mi);if(!c)return null;if(c.desafio)return'desafio:'+c.desafio;if(c.semana)return'semana:'+c.semana;return null}
+function ghostSet(gh,name,mine){if(!G||!gh||!Array.isArray(gh.p)||gh.p.length<9)return;const s=gh.s||{};
+ const car=makeCar({x:gh.p[0],y:gh.p[1],a:gh.p[2]/100,type:TYPES[s.t]?s.t:'normal',color:s.c||'#ffffff',mascot:s.m||'capacete',skin:s.k||'lisa',num:s.u||0,name});car.spinA=0;
+ G.rghost={p:gh.p,car,name,mine,time:gh.p.length/3/4};setSub('👻 Correndo contra '+name);setTimeout(()=>{if(G&&G.state!=='race')setSub('')},2600)}
+function ghostLoad(mi){const k=raceKey(mi);if(!k)return;const own=save.ghosts&&save.ghosts[k];const G0=G;
+ const useOwn=()=>{if(own&&G===G0&&!G.rghost)ghostSet(own,'SEU RECORDE',true)};
+ if(!save.online||!navigator.onLine){useOwn();return}
+ nvRpc('corrida_fantasma',{p_placar:k}).then(f=>{if(G!==G0)return;if(f&&f.fantasma&&f.apelido!==save.online.apelido)ghostSet(f.fantasma,f.apelido,false);else useOwn()}).catch(useOwn)}
+function ghostPose(){const R=G&&G.rghost;if(!R||G.state==='countdown')return null;const n=R.p.length/3,f=G.t*4,i=Math.floor(f);if(i>=n-1)return null;
+ const P=R.p,u=f-i,a0=P[i*3+2]/100,a1=P[i*3+5]/100;let da=a1-a0;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+ const c=R.car;c.x=P[i*3]+(P[i*3+3]-P[i*3])*u;c.y=P[i*3+1]+(P[i*3+4]-P[i*3+1])*u;c.a=a0+da*u;return c}
+
+/* ---- desafio da semana: pista gerada pelo número da semana (igual para todo mundo) ---- */
+function weekKey(d){d=d||new Date();const t=new Date(d.getTime()-3*3600e3);const x=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()));const dn=(x.getUTCDay()+6)%7;x.setUTCDate(x.getUTCDate()-dn+3);
+ const y=x.getUTCFullYear(),j=new Date(Date.UTC(y,0,4)),w=1+Math.round(((x-j)/864e5-3+((j.getUTCDay()+6)%7))/7);return y+'-'+String(w).padStart(2,'0')}
+function weekLeft(){const t=new Date(Date.now()-3*3600e3),dn=(t.getUTCDay()+6)%7,d=6-dn;return d===0?'hoje (domingo) à meia-noite':d===1?'1 dia':d+' dias'}
+function weekTrack(){const key=weekKey();let c=save.customs.find(x=>x.semana===key);if(c)return c;
+ let h=2166136261;for(const ch of 'semana'+key)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;const rng=mulberry32(h);
+ const N=16;let r=[...Array(N)].map(()=>.62+rng()*.62);for(let pass=0;pass<2;pass++)r=r.map((v,k)=>(v*2+r[(k+1)%N]+r[(k+N-1)%N])/4);
+ const rot=rng()*6.283,ex=.85+rng()*.3,pts=r.map((v,k)=>{const a=rot+k/N*6.283;return[Math.round(clamp(1550+Math.cos(a)*v*1050*ex,300,2800)),Math.round(clamp(1550+Math.sin(a)*v*1050/ex,300,2800))]});
+ const th=THEMES[h%THEMES.length][0];
+ save.customs=save.customs.filter(x=>!x.semana);
+ c={id:'w'+key.replace('-',''),name:'SEMANA '+key.slice(5),theme:th,w:150,pts,seed:h%1e6,semana:key};save.customs.push(c);persist();return c}
+function startWeekly(){const c=weekTrack();CUP=null;startGame('race',c.id)}
+
+/* ---- medalhas ---- */
+const MEDALS=[
+ ['v1','🏁','Primeira vitória','Vença uma corrida',50,()=>save.stats.wins>=1],
+ ['v10','🏆','Campeão de verdade','Vença 10 corridas',150,()=>save.stats.wins>=10],
+ ['cup','🥇','Dono da copa','Ganhe uma copa',150,()=>save.stats.cupWins>=1],
+ ['stars','⭐','Todas as estrelas','3 estrelas em todas as fases',300,()=>totalStars()>=NM*3],
+ ['en5','🛣️','Estradeiro','Chegue a 5 km no Enduro',80,()=>(save.enduroBest||0)>=5],
+ ['en15','🚀','Estrada sem fim','Chegue a 15 km no Enduro',200,()=>(save.enduroBest||0)>=15],
+ ['pk10','🅿️','Manobrista','Passe 10 fases do Estacionamento',80,()=>save.park.filter(x=>x>0).length>=10],
+ ['pk30','🧠','Mestre do estacionamento','Passe as 30 fases do Estacionamento',250,()=>save.park.filter(x=>x>0).length>=PARK_LV.length],
+ ['cr5','🚦','Olho no trânsito','Passe 5 fases do Cruzamento',80,()=>save.cross.filter(x=>x>0).length>=5],
+ ['cr10','🚥','Controlador de tráfego','Passe as 10 fases do Cruzamento',200,()=>save.cross.filter(x=>x>0).length>=CROSS_LV.length],
+ ['eng','🛠️','Engenheiro','Crie uma pista',40,()=>save.customs.some(c=>!c.desafio&&!c.semana)],
+ ['des','🌍','Desafiante','Lance uma pista desafio para os amigos',60,()=>save.customs.some(c=>c.shared)],
+ ['onl','📡','No placar','Crie seu piloto no placar online',40,()=>!!save.online],
+ ['gho','👻','Caça-fantasma','Vença o fantasma de um amigo',100,()=>(save.stats.ghostWins||0)>=1],
+ ['sem','📅','Piloto da semana','Termine um desafio da semana',60,()=>Object.keys(save.customBest).some(k=>/^w\d/.test(k))],
+ ['rich','💰','Cofrinho cheio','Junte 1000 moedas',0,()=>save.coins>=1000]];
+if(!Array.isArray(save.medals))save.medals=[];
+function checkMedals(){const novas=[];for(const m of MEDALS){if(save.medals.includes(m[0]))continue;let ok=false;try{ok=m[5]()}catch(e){}
+  if(ok){save.medals.push(m[0]);if(m[0]==='rich')save.gems+=5;else save.coins+=m[4];novas.push(m)}}
+ if(!novas.length)return;persist();novas.forEach((m,k)=>setTimeout(()=>{toast(`🏅 Medalha: ${m[1]} ${m[2]} ${m[0]==='rich'?'(+5 💎)':'(+'+m[4]+' 💰)'}`);tune([784,988,1175],80)},1200+k*2200))}
+function buildMedals(){const el=$('medalList');if(!el)return;el.innerHTML='';$('medalCount').textContent=save.medals.length+'/'+MEDALS.length;
+ MEDALS.forEach(m=>{const ok=save.medals.includes(m[0]),d=document.createElement('div');d.className='medal'+(ok?' on':'');d.innerHTML=`<div class="me">${ok?m[1]:'🔒'}</div><b>${m[2]}</b><small>${m[3]}</small>`;el.appendChild(d)})}
 
 /* ---- convidar amigos e começar do zero ---- */
 async function shareGame(){const text='Vem jogar a Corrida do Matheus comigo! 🏎️ Abre no celular, cria seu piloto e tenta bater meus recordes no placar online:';
