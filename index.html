@@ -1387,14 +1387,23 @@ function renderEnduro(){
  const buckets={},put=c=>{const n=Math.floor((c.z-G.pos)/S);if(n<1||n>=EN.DRAW-1)return;(buckets[n]=buckets[n]||[]).push(c)};
  G.traffic.forEach(put);G.picks.forEach(c=>{if(c.z>G.pos+EN.PZ-EN.SEG*1.5)put(c)});
  const gp=ghostAt(G);if(gp!=null)put({z:gp.pos+EN.PZ,x:gp.x,ghost:1,col:'#ffffff',type:G.spec.type,mascot:G.spec.mascot});
- for(let n=EN.DRAW-2;n>=1;n--){const p=proj[n];if(!p)continue;const fa=1-p.fl/16;if(fa<=.02)continue;
+ // cenário (árvores, placas, prédios) numa camada separada; depois apaga tudo que cairia em cima do asfalto,
+ // para nada da beira da estrada aparecer "no meio da pista" nas curvas
+ if(!EN.lay||EN.lay.width!==BW||EN.lay.height!==BH){EN.lay=document.createElement('canvas');EN.lay.width=BW;EN.lay.height=BH}
+ {const lg=EN.lay.getContext('2d');lg.setTransform(1,0,0,1,0,0);lg.clearRect(0,0,BW,BH);lg.imageSmoothingEnabled=false;
+  for(let n=EN.DRAW-2;n>=1;n--){const p=proj[n];if(!p)continue;const fa=1-p.fl/16;if(fa<=.02)continue;
   const sp=enSprite(p.i);
   // árvores/placas que já passaram do kart somem suavemente (não tapam a visão perto da câmera)
   const kz=EN.PZ/S,nearF=sp&&sp.type!=='sign'?(sp.type==='predio'?clamp((n-(kz+3))/8,0,1):clamp((n-(kz-7))/5,0,1)):1;
   if(sp&&nearF>0){const sx=p.X+p.s*sp.x*RW;let spr,w,h;
-   if(sp.type==='sign'){spr=signSprite(sp.text,sp.col,1);w=1.5*RW;h=w*150/256;g.globalAlpha=fa*(1-night*.3)}
-   else{spr=sp.type==='predio'?SPR.predio[sp.v]:SPR[sp.type]||SPR.arvore;w=(EN_SZ[sp.type]||.62)*RW;h=w*spr.height/spr.width;g.globalAlpha=fa*(1-night*(sp.type==='predio'?.45:.75))*nearF}
-   const sw=w*p.s,sh=h*p.s;if(sx+sw>0&&sx-sw<BW)g.drawImage(spr,sx-sw/2,p.Y-sh,sw,sh)}
+   if(sp.type==='sign'){spr=signSprite(sp.text,sp.col,1);w=1.5*RW;h=w*150/256;lg.globalAlpha=fa*(1-night*.3)}
+   else{spr=sp.type==='predio'?SPR.predio[sp.v]:SPR[sp.type]||SPR.arvore;w=(EN_SZ[sp.type]||.62)*RW;h=w*spr.height/spr.width;lg.globalAlpha=fa*(1-night*(sp.type==='predio'?.45:.75))*nearF}
+   const sw=w*p.s,sh=h*p.s;if(sx+sw>0&&sx-sw<BW)lg.drawImage(spr,sx-sw/2,p.Y-sh,sw,sh)}
+  }
+  lg.globalAlpha=1;lg.globalCompositeOperation='destination-out';
+  for(let n=EN.DRAW-1;n>=0;n--){const p=proj[n];if(!p||p.Y<=HZ)continue;quad(lg,p.X,p.Y+1.5,p.W1*1.2+1,p.X2,p.Y2-1,p.W2*1.2+1,'#000')}
+  lg.globalCompositeOperation='source-over';g.globalAlpha=1;g.drawImage(EN.lay,0,0)}
+ for(let n=EN.DRAW-2;n>=1;n--){const p=proj[n];if(!p)continue;const fa=1-p.fl/16;if(fa<=.02)continue;
   if((p.i%EN.CP===0&&p.i>0)||p.i===40){g.globalAlpha=Math.max(fa,.4);const pw=p.s*RW*1.25,ph=p.s*RW*1.1;g.fillStyle='#eceff1';g.fillRect(p.X-pw-p.s*60,p.Y-ph,p.s*120,ph);g.fillRect(p.X+pw-p.s*60,p.Y-ph,p.s*120,ph);
    const txt=p.i===40?'ENDURO DO MATHEUS':'CHECKPOINT '+(p.i/EN.CP);g.drawImage(signSprite(txt,p.i===40?'#e53935':'#00897b',0),p.X-pw,p.Y-ph-p.s*RW*.15,pw*2,pw*2*64/256)}
   const bk=buckets[n];
