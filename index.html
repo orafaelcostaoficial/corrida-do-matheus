@@ -479,7 +479,7 @@ function startEngine(){if(G&&!save.muted)musicStart(G.mode==='enduro'?'enduro':'
 function stopEngine(){musicStop();if(eng){try{eng.o.stop()}catch(e){}eng=null}}
 
 /* ---- música (feita no código, original) ---- */
-const MUS={timer:0,step:0,next:0,song:null,name:''};let NOISE=null;
+const MUS={timer:0,step:0,next:0,song:null,name:'',int:4};let NOISE=null;
 const mtof=n=>440*Math.pow(2,(n-69)/12);
 function mkSong(bpm,roots,minor,arp,swing){return{bpm,roots,minor,arp,swing:swing||0}}
 const SONGS={
@@ -489,15 +489,15 @@ const SONGS={
 function musVoice(t,f,dur,type,vol){const a=AC;try{const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+.03)}catch(e){}}
 function musNoise(t,dur,vol,hp){const a=AC;try{if(!NOISE){NOISE=a.createBuffer(1,a.sampleRate*.5,a.sampleRate);const d=NOISE.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
  const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=NOISE;f.type='highpass';f.frequency.value=hp||6000;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(f);f.connect(g);g.connect(a.destination);s.start(t);s.stop(t+dur+.02)}catch(e){}}
-function musTick(){const a=AC,S=MUS.song;if(!a||!S)return;const sp=60/S.bpm/4;
+function musTick(){const a=AC,S=MUS.song;if(!a||!S)return;const I=MUS.int,sp=60/(S.bpm-(4-I)*7)/4;
  while(MUS.next<a.currentTime+.2){const st=MUS.step,bar=Math.floor(st/16)%S.roots.length,i=st%16,r=S.roots[bar],t=MUS.next,mi=S.minor[bar];
   const chord=mi?[0,3,7,12,15]:[0,4,7,12,16];
-  if(i%2===0)musVoice(t,mtof(r+(i%4===2?12:0)),sp*1.8,'triangle',.11);
-  const d=S.arp[i];if(d>=0&&(st>>6)%2===0||d>=0&&i%2===0)musVoice(t,mtof(r+24+chord[d%5]),sp*.9,'square',.022);
-  if(i%4===0)musVoice(t,i%8===0?110:80,.09,'sine',.18);
-  if(i%2===1)musNoise(t,.03,.035);
+  if(I<=0?i%8===0:i%2===0)musVoice(t,mtof(r+(i%4===2?12:0)),sp*(I<=0?6:1.8),'triangle',.11);
+  const d=S.arp[i];if(I>=2&&d>=0&&(I>=4&&(st>>6)%2===0||i%2===0))musVoice(t,mtof(r+24+chord[d%5]),sp*.9,'square',I>=3?.022:.015);
+  if(I>=1&&i%4===0&&(I>=3||i%8===0))musVoice(t,i%8===0?110:80,.09,'sine',.18);
+  if(i%2===1&&(I>=3||i%4===3))musNoise(t,.03,I>=1?.035:.02);
   MUS.next+=sp;MUS.step++}}
-function musicStart(name){if(save.muted||save.music===false)return;const a=ac();if(!a)return;if(MUS.timer&&MUS.name===name)return;musicStop();MUS.song=SONGS[name]||SONGS.race;MUS.name=name;MUS.step=0;MUS.next=a.currentTime+.08;MUS.timer=setInterval(musTick,40);musTick()}
+function musicStart(name){if(save.muted||save.music===false)return;const a=ac();if(!a)return;if(MUS.timer&&MUS.name===name)return;musicStop();MUS.song=SONGS[name]||SONGS.race;MUS.name=name;MUS.int=name==='enduro'&&G&&G.mode==='enduro'?Math.min(4,G.cp||0):4;MUS.step=0;MUS.next=a.currentTime+.08;MUS.timer=setInterval(musTick,40);musTick()}
 function musicStop(){if(MUS.timer)clearInterval(MUS.timer);MUS.timer=0;MUS.name=''}
 function toggleMusic(){save.music=save.music===false;persist();paintMusic();if(save.music===false)musicStop();else toast('🎵 Música ligada nas corridas e minijogos')}
 function paintMusic(){const b=$('btnMusic');if(b)b.textContent=save.music===false?'🎵 Música: NÃO':'🎵 Música: SIM'}
@@ -1323,9 +1323,11 @@ function enSprite(i){if(i<20||i%EN.CP===0)return null;
  if(i%90===0)sp={type:'sign',x:side*2.3,text:EN_SIGNS[(i/90)%EN_SIGNS.length],col:SIGN_COL[(i/90)%SIGN_COL.length]};
  else if(i%6===0){const r=(h>>4)%100,B=BIOMES[biomeOf(i)];const type=B.spr.find(e=>r<e[1])[0];const far=type==='predio'?3:1.95;sp={type,x:side*(far+((h>>9)%100)/100*1.4),v:(h>>>13)%6}}
  EN_SPR[i]=sp;return sp}
-function curveAt(i){const S=G.secs;while(S[S.length-1].start+S[S.length-1].len<=i){const last=S[S.length-1],st=last.start+last.len,straight=last.curve!==0&&Math.random()<.6;const len=straight?(40+Math.random()*100)|0:(70+Math.random()*120)|0;S.push({start:st,len,curve:straight?0:(Math.random()<.5?-1:1)*(1.6+Math.random()*(2.4+lv()*.6))})}
+const enProg=()=>G&&G.mode==='enduro'?clamp((G.cp||0)/10,0,1):0;// 0 no início → 1 no 10º checkpoint
+function curveAt(i){const S=G.secs;while(S[S.length-1].start+S[S.length-1].len<=i){const last=S[S.length-1],st=last.start+last.len,pr=enProg(),straight=last.curve!==0&&Math.random()<.6-.25*pr;const len=straight?(40+Math.random()*100*(1-.4*pr))|0:(70+Math.random()*120)|0;S.push({start:st,len,curve:straight?0:(Math.random()<.5?-1:1)*(1.2+Math.random()*(1.8+lv()*.5))*(1+.3*pr)})}
  let p=G.secPtr;while(p>0&&S[p].start>i)p--;while(S[p].start+S[p].len<=i)p++;G.secPtr=p;const s=S[p];if(!s.curve)return 0;const u=i-s.start,e=Math.min(1,u/25,(s.len-u)/25);return s.curve*Math.max(0,e)}
-function enduroDims(){const land=VW>VH*1.05,kw=land?.17:.26,kartRow=BH*(land?.84:.68);const w=kw*BW/.6;EN.PZ=EN.RW*F3/w;EN.CAMH=(kartRow-HZ)*EN.PZ/F3;const dist=32*EN.PZ/(.6*EN.RW);EN.KC={x:-dist,y:0,h:(kartRow-HZ)*dist/F3,yaw:0,F:F3,cx:BW/2,hz:HZ,near:3};camSet(EN.KC);EN.kartRow=kartRow;EN.dimKey=BW+'x'+BH;
+const EN_KR=.45;// largura do kart em relação à meia-pista (antes .6: tudo parecia grande e apertado)
+function enduroDims(){const land=VW>VH*1.05,kw=land?.125:.19,kartRow=BH*(land?.86:.72);EN.kw=kw;const w=kw*BW/EN_KR;EN.PZ=EN.RW*F3/w;EN.CAMH=(kartRow-HZ)*EN.PZ/F3;const dist=32*EN.PZ/(EN_KR*EN.RW);EN.KC={x:-dist,y:0,h:(kartRow-HZ)*dist/F3,yaw:0,F:F3,cx:BW/2,hz:HZ,near:3};camSet(EN.KC);EN.kartRow=kartRow;EN.dimKey=BW+'x'+BH;
  if(!EN.stars){EN.stars=[];for(let k=0;k<70;k++)EN.stars.push([Math.random(),Math.random()*.95])}}
 const EN_GAP=[110,88,70,56,46];
 function spawnTraffic(z){const lanes=[-.62,0,.62],S=EN.SEG;
@@ -1369,16 +1371,16 @@ function updateEnduro(dt){
  g.pos+=g.speed*ds;g.skyX+=cv*pct*dt*.7;g.player.v=pct*7.2;
  const pz=g.pos+EN.PZ,l=lv();
  for(const c of g.traffic){c.z+=c.sp*ds;
-  if(l>=2&&c.tx==null&&c.btx==null&&c.z-pz>S*22&&Math.random()<.0008*dt*l){const nx=clamp(c.x+(Math.random()<.5?-.62:.62),-.62,.62);if(nx!==c.x&&!g.traffic.some(o=>o!==c&&Math.abs(o.z-c.z)<S*10&&Math.abs(o.x-nx)<.3)){c.btx=nx;c.blink=75}}
+  if((l>=2||g.cp>=2)&&c.tx==null&&c.btx==null&&c.z-pz>S*22&&Math.random()<.0008*dt*Math.max(l,1)*(1+1.5*enProg())){const nx=clamp(c.x+(Math.random()<.5?-.62:.62),-.62,.62);if(nx!==c.x&&!g.traffic.some(o=>o!==c&&Math.abs(o.z-c.z)<S*10&&Math.abs(o.x-nx)<.3)){c.btx=nx;c.blink=75}}
   if(c.btx!=null){c.blink-=dt;if(c.blink<=0){if(!g.traffic.some(o=>o!==c&&Math.abs(o.z-c.z)<S*8&&Math.abs(o.x-c.btx)<.3))c.tx=c.btx;c.btx=null}}
   if(c.tx!=null){const d=c.tx-c.x;c.x+=clamp(d,-.008*dt,.008*dt);if(Math.abs(d)<.01){c.x=c.tx;c.tx=null}}
   const dz=c.z-pz;
-  if(run&&Math.abs(dz)<S*.9&&Math.abs(c.x-g.x)<.5&&g.hitCd<=0){g.hitCd=35;g.crashes++;
+  if(run&&Math.abs(dz)<S*.9&&Math.abs(c.x-g.x)<.4&&g.hitCd<=0){g.hitCd=35;g.crashes++;
    if(dz>=0){g.speed=Math.min(g.speed,c.sp*.6);g.pos=c.z-EN.PZ-S*1.05}else{c.z=pz-S*1.2}
    g.boost=0;g.shake=12;vib(60);beep(120,.25,'sawtooth',.16,50);sfxCrash();showMsg('💥',500,60)}
   const ah=c.z-pz>0;if(c.ahead&&!ah)g.passed++;else if(!c.ahead&&ah)g.passed--;c.ahead=ah}
  g.traffic=g.traffic.filter(c=>c.z>g.pos-S*4&&c.z<g.pos+S*EN.DRAW*1.4);
- while(g.nextZ<g.pos+EN.PZ+EN.SEG*EN.DRAW*.92){spawnTraffic(g.nextZ);g.nextZ+=EN.SEG*EN_GAP[l]*(.7+Math.random()*.6)}
+ while(g.nextZ<g.pos+EN.PZ+EN.SEG*EN.DRAW*.92){spawnTraffic(g.nextZ);g.nextZ+=EN.SEG*EN_GAP[l]*(1.25-.6*enProg())*(.7+Math.random()*.6)}
  while(g.nextPick<g.pos+EN.PZ+S*EN.DRAW*.9){const z=g.nextPick,x=pick([-.62,0,.62]);
   if(Math.random()<.17)g.picks.push({z,x,t:'raio'});else for(let k=0;k<5;k++)g.picks.push({z:z+k*S*3,x,t:'coin'});
   g.nextPick+=S*(70+Math.random()*60)}
@@ -1388,7 +1390,7 @@ function updateEnduro(dt){
  {const b=biomeOf(pseg);if(b!==g.biome){g.biome=b;if(run)setSub(BIOMES[b].n);setTimeout(()=>setSub(''),2500)}}
  if(run&&Math.abs(g.x)>1.2&&g.hitCd<=0){for(const i of[pseg,pseg+1]){const sp=enSprite(i);if(sp&&Math.abs(sp.x-g.x)<(sp.type==='sign'?.6:(EN_SZ[sp.type]||.62)*.52)){g.boost=0;g.hitCd=35;g.crashes++;g.speed*=.12;g.x+=g.x>0?-.3:.3;g.shake=14;vib(80);beep(90,.3,'sawtooth',.18,40);showMsg('💥',500,60);break}}}
  const cpN=Math.floor(pseg/EN.CP);
- if(run&&cpN>g.cp){g.cp=cpN;const b=Math.max(15,LV.cpBonus[l]-Math.floor((g.cp-1)/3)*2);g.timeLeft+=b;showMsg('CHECKPOINT! +'+b+'s',1500,34);tune([660,880,1100],90)}
+ if(run&&cpN>g.cp){g.cp=cpN;const b=Math.max(15,LV.cpBonus[l]-Math.floor((g.cp-1)/3)*2);g.timeLeft+=b;showMsg('CHECKPOINT! +'+b+'s',1500,34);tune([660,880,1100],90);MUS.int=Math.min(4,g.cp);if(g.cp<=10)setTimeout(()=>{if(G&&G.mode==='enduro')setSub('⚠️ MAIS TRÂNSITO E CURVAS!')},1600)}
  if(run){const s2=Math.ceil(g.timeLeft);if(s2!==g.lastSec){g.lastSec=s2;if(s2<=10&&s2>0)beep(s2<=3?1000:700,.08,'square',.08)}
   if(g.timeLeft<=0){g.timeLeft=0;g.state='over';g.endT=2.2;stopEngine();showMsg('⏱️ ACABOU O TEMPO!',1800,32);tune([784,659,523],140)}}
  if(g.state==='over'){g.endT-=ds;if(g.endT<=0){g.state='ended';showResult()}}
@@ -1454,7 +1456,7 @@ function renderEnduro(){
   if(bk){bk.sort((a,b)=>b.z-a.z);const q=proj[n+1]||p;
    for(const c of bk){const fz=(c.z-G.pos)/S-n,X=p.X+(q.X-p.X)*fz,s=p.s+(q.s-p.s)*fz,Y=p.Y+(q.Y-p.Y)*fz,cx=X+s*c.x*RW;
     if(c.t){const sz=(c.t==='coin'?.26:.34)*RW*s,spr=c.t==='coin'?SPR.coin:SPR.raio,bob=Math.sin(G.frame*.12+c.z*.01)*sz*.12;g.globalAlpha=fa;g.drawImage(spr,cx-sz/2,Y-sz*1.35+bob,sz,sz*spr.height/spr.width);continue}
-    const w=.6*RW*s*(120/92),h=w*110/120;g.globalAlpha=c.ghost?.42*fa:fa*(1-night*.85);g.drawImage(kartRearSprite(c.col,c.type,c.mascot),cx-w/2,Y-h*(89/110),w,h);
+    const w=EN_KR*RW*s*(120/92),h=w*110/120;g.globalAlpha=c.ghost?.42*fa:fa*(1-night*.85);g.drawImage(kartRearSprite(c.col,c.type,c.mascot),cx-w/2,Y-h*(89/110),w,h);
     if(c.btx!=null&&Math.floor(G.frame/9)%2){g.globalAlpha=Math.max(fa,.6);g.fillStyle='#ffab00';const tw=Math.max(2,w*.14),sd=c.btx>c.x?1:-1;g.fillRect(cx+sd*w*.34-tw/2,Y-h*.4,tw,tw*.8)}
     if(night>.05){g.globalAlpha=night*Math.max(fa,.5);g.fillStyle='#ff1744';const tw=Math.max(1,w*.11);g.fillRect(cx-w*.33,Y-h*.36,tw,Math.max(1,tw*.6));g.fillRect(cx+w*.33-tw,Y-h*.36,tw,Math.max(1,tw*.6))}}}
  }
@@ -1464,7 +1466,7 @@ function renderEnduro(){
  if(G.boost>0){g.globalAlpha=.55;g.fillStyle='#ffd600';for(let k=0;k<10;k++){const a=Math.random()*6.28,r0=BW*.25,r1=r0+BW*.3*Math.random();g.fillRect(cx0+Math.cos(a)*r1,(HZ+kr)/2+Math.sin(a)*r1*.6,2,2)}g.globalAlpha=1}
  const KC=EN.KC;KC.y=G.shake>0?(Math.random()-.5)*1.5:0;camSet(KC);
  decal(g,KC,0,0,24,15,G.steerS*.28,'rgba(0,0,0,.35)');drawKart3D(g,KC,G.spec,0,0,G.steerS*.28);
- if(night>.3){g.fillStyle='#ff1744';const w=BW*.26;g.fillRect(cx0-w*.36,kr-w*.42,w*.1,w*.05);g.fillRect(cx0+w*.26,kr-w*.42,w*.1,w*.05)}
+ if(night>.3){g.fillStyle='#ff1744';const w=BW*EN.kw;g.fillRect(cx0-w*.36,kr-w*.42,w*.1,w*.05);g.fillRect(cx0+w*.26,kr-w*.42,w*.1,w*.05)}
  ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=false;
  const sh=G.shake>0?G.shake*DPR*.8:0;ctx.drawImage(buf,(Math.random()-.5)*sh,(Math.random()-.5)*sh,cv.width,cv.height);
 }
