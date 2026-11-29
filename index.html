@@ -606,7 +606,8 @@ function setupBuf(){
  BW=land?400:240;BH=Math.max(160,Math.round(BW*VH/VW));
  buf.width=BW;buf.height=BH;img=bctx.createImageData(BW,BH);b32=new Uint32Array(img.data.buffer);
  HZ=Math.round(BH*(land?.36:.34));F3=BW*(land?.62:.87);
- const kartRow=BH*(land?.8:.62);CH=(kartRow-HZ)*CD/F3;
+ // deitado: câmera mais atrás e kart mais embaixo, para o kart não tapar a pista e as moedas à frente
+ CD=land?150:98;const kartRow=BH*(land?.88:.62);CH=(kartRow-HZ)*CD/F3;
 }
 addEventListener('resize',resize);resize();
 function camSet(c){c.fx=Math.cos(c.yaw);c.fy=Math.sin(c.yaw);c.rx=-c.fy;c.ry=c.fx}
