@@ -150,6 +150,7 @@ input.name{width:100%;max-width:420px;font-size:22px;font-weight:900;text-align:
  <button class="btn big cyan" onclick="go('sGaragem')">🎨 GARAGEM E LOJA</button>
  <button class="btn big" style="background:linear-gradient(#b388ff,#7c4dff);color:#fff" onclick="go('sEditor')">🛠️ CRIAR PISTA</button>
  <button class="btn big" style="background:linear-gradient(#80deea,#00acc1)" onclick="go('sMini')">🧩 MINIJOGOS</button>
+ <button class="btn big" style="background:linear-gradient(#69f0ae,#00c853)" onclick="go('sOnline')">🌍 PLACAR ONLINE</button>
  <button class="btn big gold" onclick="go('sTrofeus')">🏆 SALA DE TROFÉUS</button>
  <button class="btn gray" id="btnInstall" onclick="doInstall()">📲 INSTALAR O JOGO</button>
  <div class="row small"><span id="menuStars">⭐ 0/9</span><button class="btn mini" id="btnMute" onclick="toggleMute()">🔊</button></div>
@@ -255,6 +256,15 @@ input.name{width:100%;max-width:420px;font-size:22px;font-weight:900;text-align:
 <div id="sCross" class="screen" style="padding:0;overflow:hidden">
  <canvas id="crossCv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas>
  <div class="mghud"><button class="hbtn" id="crossPauseBtn" onclick="crossPause()">⏸</button><div id="crossInfo"></div><button class="hbtn" onclick="crossExit()">✖</button></div>
+</div>
+<div id="sOnline" class="screen">
+ <h2>🌍 PLACAR ONLINE</h2>
+ <div class="resbox" id="onMe"></div>
+ <div class="chips" id="onTabs"></div>
+ <div class="chips" id="onSub" style="margin-top:8px"></div>
+ <div id="onBody" style="width:100%;display:flex;flex-direction:column;align-items:center"></div>
+ <button class="btn gray" style="margin-top:12px" onclick="go('sMenu')">⬅️ VOLTAR</button>
+ <button class="btn mini" id="onApagar" style="margin-top:14px;font-size:12px;opacity:.7" onclick="nvApagar()">🗑️ Apagar meus dados do placar</button>
 </div>
 <div id="mgRes" class="screen overlay" style="justify-content:center;z-index:40"></div>
 
@@ -370,7 +380,7 @@ function makeObstacle(kind,rng){
 }
 const THEME_BASE={};MAPS.forEach(m=>{if(!THEME_BASE[m.obst])THEME_BASE[m.obst]=m});
 const CDEF={};
-function mapDef(mi){if(typeof mi!=='string')return MAPS[mi];if(CDEF[mi])return CDEF[mi];const c=save.customs.find(x=>x.id===mi);if(!c)return MAPS[0];const b=THEME_BASE[c.theme]||MAPS[0],k=customScale(c.pts);return CDEF[mi]=Object.assign({},b,{nome:c.name,emoji:'🛠️',desc:'Pista criada por '+save.name,wk:k,pts:c.pts.map(p=>[p[0]*k,p[1]*k]),roadW:c.w,seed:c.seed,diff:1,custom:true})}
+function mapDef(mi){if(typeof mi!=='string')return MAPS[mi];if(CDEF[mi])return CDEF[mi];const c=save.customs.find(x=>x.id===mi);if(!c)return MAPS[0];const b=THEME_BASE[c.theme]||MAPS[0],k=customScale(c.pts);return CDEF[mi]=Object.assign({},b,{nome:c.name,emoji:'🛠️',desc:c.autor?'Desafio de '+c.autor:'Pista criada por '+save.name,wk:k,pts:c.pts.map(p=>[p[0]*k,p[1]*k]),roadW:c.w,seed:c.seed,diff:1,custom:true})}
 const miArg=mi=>typeof mi==='string'?`'${mi}'`:mi;
 const mapCache={};
 function getMap(i){
@@ -789,13 +799,14 @@ function render2D(){
 }
 
 /* ================= telas ================= */
-const SCREENS=['sMenu','sFases','sLivre','sEnduro','sTrofeus','sEditor','sGaragem','sPause','sResult','sMini','sPark','sCross'];let CUP=null;
+const SCREENS=['sMenu','sFases','sLivre','sEnduro','sTrofeus','sEditor','sGaragem','sPause','sResult','sMini','sPark','sCross','sOnline'];let CUP=null;
 function go(id){
  if(id!=='sPark'&&id!=='sCross'&&typeof mgStop==='function')mgStop();
  SCREENS.forEach(s=>$(s).classList.toggle('on',s===id));
  if(id==='sEditor')buildEditor();
  if(id==='sTrofeus')buildTrophies();
  if(id==='sMini')buildMini();
+ if(id==='sOnline')buildOnline();
  if(id==='sMenu'){$('menuWallet').innerHTML=walletHTML();$('menuStars').textContent='⭐ '+totalStars()+'/'+(NM*3)+' estrelas';$('btnMute').textContent=save.muted?'🔇':'🔊';paintOpts()}
  if(id==='sFases'){buildFases();buildLevel('lvRowF','lvNameF')}
  if(id==='sEnduro'){buildLevel('lvRowE','lvNameE');$('enduroRec').innerHTML=`🏅 Recorde: <b>${(save.enduroBest||0).toFixed(1)} km</b>`}if(id==='sLivre')buildLivre();if(id==='sGaragem')buildGarage();
@@ -874,19 +885,19 @@ function edSave(){
  if(!ED.track){toast('Desenhe a pista primeiro ✏️');return}
  const name=(($('edName').value||'').trim().toUpperCase()||('MINHA PISTA '+(save.customs.length+1))).slice(0,16);
  if(ED.editId){const c=save.customs.find(x=>x.id===ED.editId);if(c){Object.assign(c,{name,theme:ED.theme,w:ED.w,pts:ED.track});[mapCache,CDEF,SKY].forEach(o=>delete o[c.id]);delete save.customBest[c.id];delete save.customBest['f'+c.id]}}
- else{if(save.customs.length>=12){toast('Você já tem 12 pistas. Apague uma para salvar outra.');return}
+ else{if(save.customs.filter(c=>!c.desafio).length>=12){toast('Você já tem 12 pistas. Apague uma para salvar outra.');return}
   const id='c'+Date.now().toString(36);save.customs.push({id,name,theme:ED.theme,w:ED.w,pts:ED.track,seed:(Math.random()*1e6)|0});ED.editId=id}
  persist();tune([600,800,1000],70);toast('💾 Pista salva!');buildEdList();
 }
 let pendingDel='';
 function buildEdList(){
  const el=$('edList');el.innerHTML='';
- if(!save.customs.length){el.innerHTML='<div class="legend">Nenhuma pista ainda. Desenhe a primeira! 🏁</div>';return}
- save.customs.slice().reverse().forEach(c=>{const d=document.createElement('div');d.className='ccard';d.appendChild(thumb(c.id));const t=save.customBest[c.id];
+ const mine=save.customs.filter(c=>!c.desafio);if(!mine.length){el.innerHTML='<div class="legend">Nenhuma pista ainda. Desenhe a primeira! 🏁</div>';return}
+ mine.slice().reverse().forEach(c=>{const d=document.createElement('div');d.className='ccard';d.appendChild(thumb(c.id));const t=save.customBest[c.id];
   const info=document.createElement('div');info.innerHTML=`<b>${c.name}</b><small style="display:block;opacity:.75">${(THEMES.find(x=>x[0]===c.theme)||['',''])[1]}${t?' • Melhor tempo '+fmtTime(t):''}</small>`;
   const cb=document.createElement('div');cb.className='cb';
   const mkb=(txt,bg,fn)=>{const b=document.createElement('button');b.textContent=txt;b.style.background=bg;b.onclick=fn;cb.appendChild(b)};
-  mkb('🏁 Correr','#2ee66b',()=>{CUP=null;startGame('race',c.id)});mkb('⭐ Livre','#ffd23f',()=>startGame('free',c.id));
+  mkb('🏁 Correr','#2ee66b',()=>{CUP=null;startGame('race',c.id)});mkb('⭐ Livre','#ffd23f',()=>startGame('free',c.id));mkb('🌍 Desafio','#b388ff',()=>nvCompartilhar(c));
   mkb('✏️ Editar','#2ec5ff',()=>{ED.track=c.pts.map(p=>p.slice());ED.theme=c.theme;ED.w=c.w;ED.editId=c.id;$('edName').value=c.name;buildEditor();scrollTo(0,0);$('sEditor').scrollTop=0});
   mkb('🗑️','#ff5252',()=>{if(pendingDel!==c.id){pendingDel=c.id;toast('Toque de novo no 🗑️ para apagar "'+c.name+'"');return}pendingDel='';save.customs=save.customs.filter(x=>x.id!==c.id);[mapCache,CDEF,SKY].forEach(o=>delete o[c.id]);if(ED.editId===c.id)ED.editId=null;persist();buildEdList()});
   info.appendChild(cb);d.appendChild(info);el.appendChild(d)});
@@ -1477,6 +1488,7 @@ function showResult(){
   if(!custom&&stars>save.stars[g.mi])save.stars[g.mi]=stars;
   save.stats.races++;if(place===1){save.stats.wins++;if(!custom)save.mapWins[g.mi]=(save.mapWins[g.mi]||0)+1}if(place>=1&&place<=3)save.stats.podiums++;
   if(custom&&place>=1&&(!save.customBest[g.mi]||p.ftime<save.customBest[g.mi]))save.customBest[g.mi]=p.ftime;
+  if(!custom&&place>=1&&(!save.raceBest[g.mi]||p.ftime<save.raceBest[g.mi])){save.raceBest[g.mi]=p.ftime;(save.raceLv=save.raceLv||{})[g.mi]=save.level}
   earnC=Math.round(([60,35,20,8][place-1]||0)*LV_REW[lv()])+g.coins;
   const title=dead?'💥 DESTRUÍDO!':place===1?'🏆 CAMPEÃO!':place===2?'🥈 2º LUGAR!':place===3?'🥉 3º LUGAR!':'😅 4º LUGAR';
   const msg=dead?'O kart não aguentou as batidas. Cuidado nas curvas!':place===1?save.name+' venceu a corrida!':place<=3?'Subiu no pódio! Dá pra ser 1º, tenta de novo!':'Quase! Tente de novo, você consegue!';
@@ -1510,7 +1522,8 @@ function showResult(){
   h+=`<button class="btn big green" onclick="startGame('free',${miArg(g.mi)})">🔁 JOGAR DE NOVO</button>`;
   if(rec&&g.score>0)setTimeout(confetti,100);
  }
- save.coins+=earnC;save.gems+=earnG;persist();
+ if(g.mode==='race'&&!CUP){const dz=typeof g.mi==='string'&&save.customs.find(x=>x.id===g.mi&&x.desafio);if(dz)h+=`<button class="btn gold" onclick="$('sResult').classList.remove('on');toMenu();NV.tab='desafio';go('sOnline');nvVerDesafio('${dz.desafio}')">🏅 PLACAR DO DESAFIO</button>`}
+ save.coins+=earnC;save.gems+=earnG;persist();nvAfterResult();
  h=`<div class="earn">+${earnC} 💰${earnG?`  +${earnG} 💎`:''}</div>`+h;
  h+=`<div class="wallet">${walletHTML()}</div><button class="btn gray" onclick="toMenu()">🏠 MENU</button>`;
  el.innerHTML=h;el.classList.add('on');
@@ -1553,7 +1566,7 @@ function mgCarTop(g,x,y,len,wid,col,horiz,opt){// carro visto de cima, centro (x
  if(opt.blink){g.fillStyle='#ffab00';const s=opt.blink;g.beginPath();g.arc(L/2-5,s*Wd*.46,Math.max(3,Wd*.12),0,7);g.fill();g.beginPath();g.arc(-L/2+5,s*Wd*.46,Math.max(3,Wd*.12),0,7);g.fill()}
  if(opt.label){g.rotate(horiz?0:-Math.PI/2);g.fillStyle='#fff';g.font=`900 ${Math.round(Math.min(L,Wd)*.42)}px system-ui,Arial`;g.textAlign='center';g.textBaseline='middle';g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.6)';g.strokeText(opt.label,0,1);g.fillText(opt.label,0,1)}
  g.restore()}
-function mgReward(arr,i,stars,coinsPer){const old=arr[i]||0;let earn=0;if(stars>old){earn=(stars-old)*coinsPer;arr[i]=stars;save.coins+=earn}persist();return earn}
+function mgReward(arr,i,stars,coinsPer){const old=arr[i]||0;let earn=0;if(stars>old){earn=(stars-old)*coinsPer;arr[i]=stars;save.coins+=earn}persist();nvAfterResult();return earn}
 function buildMini(){
  const mk2=(el,n,arr,fn,cols)=>{el.innerHTML='';for(let i=0;i<n;i++){const ok=i===0||(arr[i-1]||0)>0||(arr[i]||0)>0,b=document.createElement('button');b.className='mlv'+(ok?'':' locked')+((arr[i]||0)>0?' done':'');b.innerHTML=`<b>${ok?i+1:'🔒'}</b><small>${ok?starsTxt(arr[i]||0):''}</small>`;if(ok)b.onclick=()=>fn(i);el.appendChild(b)}};
  mk2($('parkList'),PARK_LV.length,save.park,parkStart);
@@ -1688,8 +1701,102 @@ function crossPause(){if(CR.over)return;CR.pause=!CR.pause;$('crossPauseBtn').te
 (function(){const c=$('crossCv');c.addEventListener('touchstart',crossTap,{passive:false});c.addEventListener('mousedown',crossTap)})();
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&MG.mode==='cross'&&!CR.pause&&!CR.over)crossPause()});
 
+/* ================= PLACAR ONLINE (Supabase, mesmo projeto d'A Jornada) ================= */
+const NV={url:'https://ozxkmggizdomfwavujxc.supabase.co',key:'sb_publishable_2kmwwgU5AeY6Vnp87RK8zQ_M3M051Pg',SK:'corrida.sessao',tab:'enduro',sub:0,busy:false};
+const SITE='https://orafaelcostaoficial.github.io/corrida-do-matheus/';
+const MASC_EMO={capacete:'⛑️',ursinho:'🧸',cachorro:'🐶',gato:'🐱',panda:'🐼',coelho:'🐰',raposa:'🦊',pinguim:'🐧',sapo:'🐸',leao:'🦁',robo:'🤖',dino:'🦖'};
+if(!save.raceBest||typeof save.raceBest!=='object')save.raceBest={};
+function nvSess(){try{return JSON.parse(localStorage.getItem(NV.SK)||'null')}catch(e){return null}}
+function nvSetSess(s){try{localStorage.setItem(NV.SK,JSON.stringify(s))}catch(e){}}
+async function nvAuthPost(path,body){const r=await fetch(NV.url+'/auth/v1/'+path,{method:'POST',headers:{apikey:NV.key,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw new Error('auth '+r.status+' '+(j.msg||j.error_description||j.message||''));
+ const s={at:j.access_token,rt:j.refresh_token,exp:Date.now()/1000+(j.expires_in||3600)};nvSetSess(s);return s}
+async function nvAuth(force){let s=nvSess();
+ if(!s)return nvAuthPost('signup',{});// login anônimo: o piloto fica preso a este celular
+ if(force||s.exp-Date.now()/1000<120){try{s=await nvAuthPost('token?grant_type=refresh_token',{refresh_token:s.rt})}catch(e){if(/auth 4\d\d/.test(e.message)&&!/auth 429/.test(e.message)){/* sessão perdida: novo piloto */localStorage.removeItem(NV.SK);if(save.online){save.online.perdido=1}return nvAuthPost('signup',{})}throw e}}
+ return s}
+async function nvRpc(fn,args,retry){const s=await nvAuth();const r=await fetch(NV.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:NV.key,Authorization:'Bearer '+s.at,'Content-Type':'application/json'},body:JSON.stringify(args||{})});
+ if(r.status===401&&!retry){await nvAuth(true);return nvRpc(fn,args,1)}
+ const j=await r.json().catch(()=>null);if(!r.ok){const e=new Error((j&&(j.message||j.code))||('http '+r.status));e.status=r.status;e.code=j&&j.code;throw e}return j}
+function nvErrMsg(e){if(!navigator.onLine)return'Sem internet agora. Tente de novo quando estiver conectado 📶';if(e&&(e.code==='PGRST202'||e.status===404))return'O placar online ainda não foi ligado no servidor.';return'Não deu para falar com o placar agora. Tente de novo daqui a pouco.'}
+const nvSum=a=>(a||[]).reduce((x,y)=>x+(y||0),0);
+function nvLista(){const L=[],n=save.level;
+ if(save.enduroBest>0)L.push({p:'enduro',v:+save.enduroBest.toFixed(2),n});
+ MAPS.forEach((m,i)=>{if(save.raceBest[i])L.push({p:'fase:'+i,v:+save.raceBest[i].toFixed(2),n:save.raceLv&&save.raceLv[i]||n});if(save.best[i])L.push({p:'livre:'+i,v:save.best[i]})});
+ save.customs.forEach(c=>{if(c.desafio&&save.customBest[c.id])L.push({p:'desafio:'+c.desafio,v:+save.customBest[c.id].toFixed(2),n})});
+ const pk=nvSum(save.park),cr=nvSum(save.cross);if(pk)L.push({p:'park',v:pk});if(cr)L.push({p:'cross',v:cr});return L}
+async function nvPiloto(){const o=save.online,want={apelido:o.apelido,mascote:save.mascot,cor:COLORS[save.color].c};
+ if(o.mascote!==want.mascote||o.cor!==want.cor||o.perdido){const r=await nvRpc('corrida_salvar_piloto',{p_apelido:want.apelido,p_mascote:want.mascote,p_cor:want.cor});if(r&&r.ok){Object.assign(o,want);delete o.perdido;persist()}}}
+async function nvSync(quiet){if(!save.online||NV.busy)return;NV.busy=true;
+ try{await nvPiloto();const n=await nvRpc('corrida_enviar_varios',{p_lista:nvLista()});if(n>0&&!quiet)toast('🌍 Novo recorde enviado para o placar online!')}catch(e){}finally{NV.busy=false}}
+function nvAfterResult(){if(save.online)setTimeout(()=>nvSync(false),400)}
+
+/* ---- tela ---- */
+const NV_TABS=[['enduro','🏁 Enduro'],['fase','🏆 Fases'],['livre','⭐ Livre'],['desafio','🌍 Desafios'],['park','🅿️ Estac.'],['cross','🚦 Cruzam.']];
+function buildOnline(){const me=$('onMe');
+ if(!save.online){me.innerHTML=`<b>Crie seu piloto para entrar no placar!</b><br><small style="opacity:.8">Só o apelido aparece para os outros. Nada de nome completo 😉 O piloto fica guardado neste celular.</small>
+  <input class="name" id="onApelido" maxlength="14" autocomplete="off" style="margin-top:8px" value="${(save.name||'').replace(/[^A-Za-zÀ-ÿ0-9 ._-]/g,'').slice(0,14)}">
+  <button class="btn green" id="onCriar">✅ CRIAR MEU PILOTO</button>`;
+  $('onCriar').onclick=nvCriar;$('onTabs').innerHTML='';$('onSub').innerHTML='';$('onBody').innerHTML='';$('onApagar').style.display='none';return}
+ me.innerHTML=`${MASC_EMO[save.mascot]||'🏎️'} Você é <b>${save.online.apelido}</b> <small style="opacity:.7">(neste celular)</small>`;$('onApagar').style.display='';
+ const t=$('onTabs');t.innerHTML='';NV_TABS.forEach(([k,l])=>{const b=document.createElement('button');b.className='chip'+(NV.tab===k?' sel':'');b.textContent=l;b.onclick=()=>{NV.tab=k;NV.sub=0;beep(600,.04);buildOnline()};t.appendChild(b)});
+ const sb=$('onSub');sb.innerHTML='';
+ if(NV.tab==='fase'||NV.tab==='livre'){MAPS.forEach((m,i)=>{const b=document.createElement('button');b.className='chip'+(NV.sub===i?' sel':'');b.textContent=m.emoji+' '+(i+1);b.onclick=()=>{NV.sub=i;buildOnline()};sb.appendChild(b)})}
+ if(NV.tab==='desafio'){nvDesafios();return}
+ nvMostrar(NV.tab==='fase'||NV.tab==='livre'?NV.tab+':'+NV.sub:NV.tab)}
+async function nvCriar(){const a=($('onApelido').value||'').trim().toUpperCase();if(a.length<2){toast('Escreva um apelido com pelo menos 2 letras');return}
+ const b=$('onCriar');b.disabled=true;b.textContent='⏳ Criando...';
+ try{const r=await nvRpc('corrida_salvar_piloto',{p_apelido:a,p_mascote:save.mascot,p_cor:COLORS[save.color].c});
+  if(!r||!r.ok){toast('Esse apelido não pode. Escolha outro 🙂');b.disabled=false;b.textContent='✅ CRIAR MEU PILOTO';return}
+  save.online={apelido:r.apelido,mascote:save.mascot,cor:COLORS[save.color].c};persist();tune([600,800,1000],70);toast('🌍 Piloto criado!');await nvSync(true);buildOnline();if(NV.pend){const c2=NV.pend;NV.pend=null;nvVerDesafio(c2)}}
+ catch(e){toast(nvErrMsg(e));b.disabled=false;b.textContent='✅ CRIAR MEU PILOTO'}}
+function nvFmt(placar,v){if(placar==='enduro')return(+v).toFixed(1)+' km';if(/^(fase|desafio)/.test(placar))return fmtTime(+v);if(placar==='park'||placar==='cross')return v+' ★';return Math.round(v)+' pts'}
+function nvTitulo(placar){if(placar==='enduro')return'🏁 Quem foi mais longe no Enduro';if(placar.startsWith('fase:')){const m=MAPS[+placar.slice(5)];return`🏆 Melhor tempo — ${m.emoji} ${m.nome}`}if(placar.startsWith('livre:')){const m=MAPS[+placar.slice(6)];return`⭐ Mais pontos no Estilo Livre — ${m.emoji} ${m.nome}`}
+ if(placar==='park')return'🅿️ Mais estrelas no Estacionamento';if(placar==='cross')return'🚦 Mais estrelas no Cruzamento';return'🌍 Pista desafio'}
+async function nvMostrar(placar,el,titulo){el=el||$('onBody');el.innerHTML='<div class="legend">⏳ Carregando placar...</div>';
+ try{await nvSync(true);const rows=await nvRpc('corrida_ranking',{p_placar:placar});const lvl=/^(enduro|fase|desafio)/.test(placar);
+  let h=`<h3>${titulo||nvTitulo(placar)}</h3>`;
+  if(!rows||!rows.length)h+='<div class="legend">Ninguém marcou ainda. Seja o primeiro! 🏁</div>';
+  else h+=`<table class="stand">${rows.map(r=>`<tr class="${r.eu?'me':''}"><td>${r.pos<=3?['🥇','🥈','🥉'][r.pos-1]:r.pos+'º'}</td><td>${MASC_EMO[r.mascote]||'🏎️'} <span style="color:${r.cor}">●</span> ${r.apelido}</td><td style="text-align:right">${nvFmt(placar,r.valor)}${lvl&&r.nivel?`<br><small style="opacity:.6">nível ${r.nivel}</small>`:''}</td></tr>`).join('')}</table>`;
+  if(lvl)h+='<div class="hint">O nível dos adversários aparece do lado: nível mais alto é mais difícil.</div>';
+  el.innerHTML=h}catch(e){el.innerHTML=`<div class="legend">${nvErrMsg(e)}</div>`}}
+async function nvDesafios(){const el=$('onBody');el.innerHTML='<div class="legend">⏳ Carregando pistas...</div>';
+ try{const L=await nvRpc('corrida_desafios_recentes',{});
+  el.innerHTML=`<div class="legend">Pistas criadas no editor por quem joga. Corra e compare seu tempo!<br>Para lançar a sua: <b>Criar pista → 🌍 Desafio</b>.</div>`;
+  if(!L||!L.length){el.innerHTML+='<div class="legend">Nenhuma pista desafio ainda.</div>';return}
+  L.forEach(d=>{const c=document.createElement('div');c.className='ccard';c.innerHTML=`<div style="flex:1"><b>${(THEMES.find(x=>x[0]===d.tema)||['','🏁'])[1].split(' ')[0]} ${d.nome}</b><small style="display:block;opacity:.75">por ${d.autor}${d.meu?' (você)':''} • ${d.jogadores} ${d.jogadores==1?'piloto':'pilotos'}</small><div class="cb"></div></div>`;
+   const cb=c.querySelector('.cb'),mkb=(t,bg,fn)=>{const b=document.createElement('button');b.textContent=t;b.style.background=bg;b.onclick=fn;cb.appendChild(b)};
+   mkb('🏁 Correr','#2ee66b',()=>nvCorrerDesafio(d.codigo));mkb('🏅 Placar','#ffd23f',()=>nvVerDesafio(d.codigo,d.nome));mkb('📤 Enviar','#2ec5ff',()=>nvShare(d.codigo,d.nome));el.appendChild(c)})}
+ catch(e){el.innerHTML=`<div class="legend">${nvErrMsg(e)}</div>`}}
+async function nvVerDesafio(code,nome){if(!nome){try{const d=await nvRpc('corrida_desafio',{p_codigo:code});nome=d?d.nome:'Pista desafio'}catch(e){nome='Pista desafio'}}const el=$('onBody');el.innerHTML='';const box=document.createElement('div');box.style.width='100%';box.style.display='flex';box.style.flexDirection='column';box.style.alignItems='center';el.appendChild(box);
+ nvMostrar('desafio:'+code,box,'🌍 '+nome).then(()=>{const b=document.createElement('button');b.className='btn green';b.textContent='🏁 CORRER NESSA PISTA';b.onclick=()=>nvCorrerDesafio(code);box.appendChild(b);const v=document.createElement('button');v.className='btn gray';v.textContent='⬅️ TODAS AS PISTAS';v.onclick=()=>buildOnline();box.appendChild(v)})}
+const codeSeed=c=>{let h=7;for(const ch of c)h=(h*31+ch.charCodeAt(0))>>>0;return h%1e6};
+async function nvCorrerDesafio(code){
+ let c=save.customs.find(x=>x.desafio===code);
+ if(!c){try{toast('⏳ Baixando a pista...');const d=await nvRpc('corrida_desafio',{p_codigo:code});if(!d){toast('Pista não encontrada');return}
+   c={id:'d'+code,name:d.nome,theme:d.tema,w:d.largura,pts:d.pts,seed:codeSeed(code),desafio:code,autor:d.autor};save.customs.push(c);
+   save.customs=save.customs.filter((x,k,a)=>!x.desafio||a.filter(y=>y.desafio).slice(-15).includes(x));persist()}
+  catch(e){toast(nvErrMsg(e));return}}
+ CUP=null;startGame('race',c.id)}
+async function nvCompartilhar(c){if(!save.online){toast('Crie seu piloto no 🌍 Placar Online primeiro');go('sOnline');return}
+ try{toast('⏳ Enviando a pista...');const code=await nvRpc('corrida_criar_desafio',{p_nome:c.name,p_tema:c.theme,p_largura:c.w,p_pts:c.pts});c.shared=code;persist();
+  // a pista do criador também conta no placar do desafio
+  if(!save.customs.find(x=>x.desafio===code)){save.customs.push({id:'d'+code,name:c.name,theme:c.theme,w:c.w,pts:c.pts.map(p=>p.slice()),seed:codeSeed(code),desafio:code,autor:save.online.apelido});persist()}
+  nvShare(code,c.name)}
+ catch(e){toast(/limite/.test(e.message)?'Você já lançou 30 pistas desafio!':nvErrMsg(e))}}
+async function nvShare(code,nome){const url=SITE+'?desafio='+code,text=`Desafio na Corrida do Matheus: pista "${nome}". Corra e tente bater meu tempo! 🏁`;
+ try{if(navigator.share){await navigator.share({title:'Corrida do Matheus',text,url});return}}catch(e){if(e&&e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(text+' '+url);toast('🔗 Link copiado! Cole no WhatsApp')}catch(e){toast('Código da pista: '+code)}}
+let nvDelPend=false;
+async function nvApagar(){if(!nvDelPend){nvDelPend=true;toast('Toque de novo para apagar seu piloto e recordes do placar online');setTimeout(()=>nvDelPend=false,4000);return}
+ nvDelPend=false;try{await nvRpc('corrida_apagar_meus_dados',{});delete save.online;persist();toast('Seus dados do placar online foram apagados. O progresso no celular continua.');buildOnline()}catch(e){toast(nvErrMsg(e))}}
+// link de desafio: ...?desafio=ABC123
+function nvLinkInicial(){const m=/[?&]desafio=([A-Za-z0-9]{6})/.exec(location.search);if(!m)return;const code=m[1].toUpperCase();try{history.replaceState(null,'',location.pathname)}catch(e){}
+ NV.tab='desafio';go('sOnline');if(save.online)setTimeout(()=>nvVerDesafio(code),300);else{NV.pend=code;toast('Crie seu piloto e depois corra no desafio! 🏁')}}
+
 persist();
 go('sMenu');
+nvLinkInicial();
+if(save.online)setTimeout(()=>nvSync(true),2500);
 requestAnimationFrame(frame);
 </script>
 </body>
