@@ -13,3 +13,6 @@ Jogo de kart para celular e computador, feito de presente para o Matheus.
 - Banco: mesmo projeto Supabase d'A Jornada, tabelas `corrida_*` (só apelido, mascote e cor; login anônimo por celular).
 - **Mudou o banco? Rodar `supabase/placar.sql` inteiro no SQL Editor antes de publicar.** O arquivo pode rodar de novo sem quebrar.
 - Placares: Enduro (km), tempo por fase, pontos do Estilo Livre, pistas desafio (`?desafio=CÓDIGO`), estrelas do Estacionamento e do Cruzamento.
+
+## Créditos
+- Carros, árvores, pedras e pneus: Racing Pack da Kenney (kenney.nl), licença CC0 (img/k).
