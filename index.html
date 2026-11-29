@@ -161,7 +161,7 @@ input.name{width:100%;max-width:420px;font-size:22px;font-weight:900;text-align:
  <div class="row"><button class="btn mini" id="optLand" onclick="toggleOpt('land')">📱 Deitado</button><button class="btn mini" id="optTilt" onclick="toggleOpt('tilt')">🎮 Inclinar</button></div>
  <button class="btn" style="background:linear-gradient(#ff8a80,#ff5252);color:#fff" onclick="shareGame()">📤 CHAMAR OS AMIGOS</button>
  <div class="hint">No PC: setas, espaço = freio, X = item</div>
- <button class="btn mini" style="margin-top:10px;font-size:12px;opacity:.7" onclick="resetAll()">🗑️ Começar do zero</button>
+ <button class="btn mini" style="margin-top:10px;font-size:12px;opacity:.7" onclick="resetAll()">🗑️ Apagar dados</button>
  <div class="love">Um presente do papai ❤️</div>
 </div>
 
@@ -294,6 +294,16 @@ input.name{width:100%;max-width:420px;font-size:22px;font-weight:900;text-align:
   <button class="btn big orange" id="salaGo" onclick="mpGo()">🏁 LARGAR!</button>
  </div>
  <button class="btn gray" style="margin-top:12px" onclick="mpExit()">⬅️ SAIR</button>
+</div>
+<div id="sApagar" class="screen">
+ <h2>🗑️ APAGAR DADOS</h2>
+ <div class="legend">Marque só o que quer apagar. O resto continua igual.</div>
+ <label class="ccard" style="cursor:pointer"><input type="checkbox" id="rsProg" onchange="rsPaint()" style="width:26px;height:26px"><div><b>⭐ Progresso e recordes</b><small style="display:block;opacity:.75">Estrelas, fases liberadas, copas, tempos, Enduro, minijogos, medalhas</small></div></label>
+ <label class="ccard" style="cursor:pointer"><input type="checkbox" id="rsLoja" onchange="rsPaint()" style="width:26px;height:26px"><div><b>💰 Moedas e compras</b><small style="display:block;opacity:.75">Moedas, diamantes, karts, cores, pilotos e rastros comprados</small></div></label>
+ <label class="ccard" style="cursor:pointer"><input type="checkbox" id="rsPistas" onchange="rsPaint()" style="width:26px;height:26px"><div><b>🛠️ Pistas criadas</b><small style="display:block;opacity:.75">As pistas do editor neste celular (desafios já lançados continuam para os amigos)</small></div></label>
+ <label class="ccard" id="rsOnlineRow" style="cursor:pointer"><input type="checkbox" id="rsOnline" onchange="rsPaint()" style="width:26px;height:26px"><div><b>🌍 Piloto do placar online</b><small style="display:block;opacity:.75">Tira o piloto e os recordes dos rankings</small></div></label>
+ <button class="btn big" id="rsGo" style="background:linear-gradient(#ff8a80,#ff5252);color:#fff" onclick="rsDo()">Marque o que quer apagar</button>
+ <button class="btn gray" onclick="go('sMenu')">⬅️ VOLTAR</button>
 </div>
 <div id="mgRes" class="screen overlay" style="justify-content:center;z-index:40"></div>
 
@@ -901,7 +911,7 @@ function render2D(){
 }
 
 /* ================= telas ================= */
-const SCREENS=['sMenu','sFases','sLivre','sEnduro','sTrofeus','sEditor','sGaragem','sPause','sResult','sMini','sPark','sCross','sOnline','sSala'];let CUP=null;
+const SCREENS=['sMenu','sFases','sLivre','sEnduro','sTrofeus','sEditor','sGaragem','sPause','sResult','sMini','sPark','sCross','sOnline','sSala','sApagar'];let CUP=null;
 function go(id){
  if(id!=='sPark'&&id!=='sCross'&&typeof mgStop==='function')mgStop();
  SCREENS.forEach(s=>$(s).classList.toggle('on',s===id));
@@ -2057,12 +2067,17 @@ function mpLinkInicial(){const m=/[?&]sala=([A-Za-z]{4})/.exec(location.search);
 async function shareGame(){const text='Vem jogar a Corrida do Matheus comigo! 🏎️ Abre no celular, cria seu piloto e tenta bater meus recordes no placar online:';
  try{if(navigator.share){await navigator.share({title:'Corrida do Matheus',text,url:SITE});return}}catch(e){if(e&&e.name==='AbortError')return}
  try{await navigator.clipboard.writeText(text+' '+SITE);toast('🔗 Link copiado! Cole no WhatsApp')}catch(e){toast(SITE)}}
-async function resetAll(){
- if(!confirm('Começar do zero?\n\nApaga TODO o progresso deste celular: estrelas, moedas, karts comprados, pistas criadas, recordes e o piloto do placar online.'))return;
- if(!confirm('Tem certeza? Não dá para desfazer.'))return;
- if(save.online){try{await nvRpc('corrida_apagar_meus_dados',{})}catch(e){}}
- persist=function(){};try{localStorage.removeItem(SAVE_KEY);localStorage.removeItem(NV.SK)}catch(e){}
- location.reload()}
+function resetAll(){['rsProg','rsLoja','rsPistas','rsOnline'].forEach(id=>$(id).checked=false);$('rsOnlineRow').style.opacity=save.online?1:.4;$('rsOnline').disabled=!save.online;rsPaint();go('sApagar')}
+function rsPaint(){const n=['rsProg','rsLoja','rsPistas','rsOnline'].filter(id=>$(id).checked).length;const b=$('rsGo');b.disabled=!n;b.textContent=n?`🗑️ APAGAR ${n===4?'TUDO':'O QUE MARQUEI'}`:'Marque o que quer apagar'}
+async function rsDo(){const P=$('rsProg').checked,L=$('rsLoja').checked,T=$('rsPistas').checked,O=$('rsOnline').checked;if(!(P||L||T||O))return;
+ const itens=[P&&'progresso e recordes',L&&'moedas e compras',T&&'pistas criadas',O&&'piloto do placar online'].filter(Boolean).join(', ');
+ if(!confirm('Apagar: '+itens+'?\n\nNão dá para desfazer.'))return;
+ if(O&&save.online){try{await nvRpc('corrida_apagar_meus_dados',{})}catch(e){toast(nvErrMsg(e));return}delete save.online;save.nvSent={};try{localStorage.removeItem(NV.SK)}catch(e){}}
+ if(P){save.stars=save.stars.map(()=>0);save.best=save.best.map(()=>0);save.mapWins=(save.mapWins||[]).map(()=>0);Object.assign(save,{raceBest:{},raceLv:{},cups:{},cupWins:{},enduroBest:0,enduroGhost:null,ghosts:{},park:[],cross:[],medals:[],nvSent:{},stats:{races:0,wins:0,podiums:0,cupWins:0,ghostWins:0}});
+  for(const k in save.customBest)if(!T)delete save.customBest[k]}
+ if(L){Object.assign(save,{coins:0,gems:0,owned:{c:[],k:[],t:[],m:[]},color:0,type:'normal',mascot:'ursinho',skin:'malta',trail:'nenhum'})}
+ if(T){save.customs=[];save.customBest={}}
+ persist();toast('🗑️ Pronto, apagado!');setTimeout(()=>location.reload(),900)}
 
 persist();
 go('sMenu');
